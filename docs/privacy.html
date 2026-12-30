@@ -3,80 +3,62 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="How the Dayfold website and self-hosted app handle mail, credentials, local data and optional AI.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self' 'sha256-MgamcS4cq8a3+HZsc/Xn41OkgoxHKejW5tkla5hAOqs='; base-uri 'none'; form-action 'none'">
-  <meta name="referrer" content="no-referrer">
   <title>Privacy · Dayfold</title>
+  <meta name="description" content="How Dayfold handles mail, saved account connections and optional Apple Intelligence. Learn where your data stays and how to remove access.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <link rel="canonical" href="https://zach-highley.github.io/dayfold-mail/privacy.html">
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="site.css">
-  <style>
-    main { padding:clamp(42px,6vw,84px) 0; display:grid; grid-template-columns:32% 1fr; gap:7%; align-items:start }
-    .title { position:sticky; top:42px }
-    .title img { width:96%; height:auto; display:block; margin:36px 0 0 -6% }
-    .copy { max-width:41rem }
-    .lead { color:var(--ink); font:clamp(24px,2.25vw,32px)/1.25 var(--serif); letter-spacing:-.02em }
-    section { margin-top:32px; padding-top:28px; border-top:1px solid var(--rule) }
-    h2 { font-size:clamp(28px,2.2vw,36px); margin-bottom:14px }
-    section p { line-height:1.65; font-size:17px; overflow-wrap:anywhere }
-    p + p { margin-top:12px }
-    p a { display:inline; color:var(--blue); text-decoration:underline; text-underline-offset:.16em }
-    code { font-size:.92em; color:var(--ink) }
-    footer { border-top:1px solid var(--rule) }
-    @media (max-width:760px) {
-      main { display:block; padding:26px 0 48px }
-      .title { position:static; display:flex; align-items:center; justify-content:space-between; margin-bottom:20px }
-      .title img { width:36%; max-width:136px; margin:0 }
-      section p { font-size:16px }
-    }
-  </style>
 </head>
-<body>
+<body class="privacy">
   <a class="skip" href="#main">Skip to content</a>
   <header class="wrap">
-    <a class="brand" href="./"><img src="icon.svg" alt="" width="36" height="36">Dayfold</a>
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="35" height="35">Dayfold</a>
     <nav aria-label="Main">
-      <a href="./#layouts">Layouts</a>
       <a class="more" href="./#features">How it works</a>
+      <a href="./#setup">Setup</a>
       <a href="https://github.com/zach-highley/dayfold-mail">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
   <main class="wrap" id="main">
     <div class="title">
-      <h1>Privacy<em>.</em></h1>
+      <h1>Privacy</h1>
       <img src="fold.svg" width="560" height="400" alt="">
     </div>
     <div class="copy">
-      <p class="lead">Dayfold is open-source software you run yourself. Your mail provider hosts your mailbox. Dayfold offers no hosted mailbox or central account service.</p>
+      <p class="lead">Your provider hosts your mailbox. You run Dayfold on a computer you trust. The Dayfold project has no hosted inbox or central account service.</p>
       <section>
-        <h2>Visiting this website</h2>
-        <p>This site shows fictional TEST inboxes. It has no mail sign-in, analytics scripts or tracking pixels. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a> hosts these pages and logs visitors’ IP addresses for security. See <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a> for details.</p>
+        <h2>Visiting this site</h2>
+        <p>The previews use fictional TEST mail. This site has no sign-in, analytics scripts or tracking pixels. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub Pages</a> hosts the site and logs visitors’ IP addresses for security.</p>
       </section>
       <section>
-        <h2>Connecting your mail</h2>
-        <p>Your server contacts Google or the IMAP server you choose to sync inbox details and retrieve messages and attachments. Google sign-in uses your browser. The connector holds OAuth tokens or app passwords in memory for the session.</p>
-        <p>Pins, reminders and Done stay in Dayfold. Sending is off by default. If you enable it and confirm a message, your server submits the recipients and message to Gmail or your chosen SMTP provider.</p>
+        <h2>Connecting accounts</h2>
+        <p>Your Dayfold server contacts Google, iCloud or your chosen IMAP provider to sync inbox details. It retrieves message text and attachments when you open them. Your flags, reminders and Done choices in Dayfold leave the original mailbox unchanged.</p>
+        <p>Google sign-in uses your browser and requests read access. You can enable sending separately for each account. When you confirm a message, your server sends the recipients and content to Gmail or the configured SMTP server.</p>
+        <p>Accounts added in Settings use the server computer’s credential vault to save Google refresh tokens or mail passwords. The temporary terminal setup keeps those credentials in memory until the process exits. A Google client configuration you import in Settings stays in the server’s private state folder.</p>
       </section>
       <section>
-        <h2>What stays on your devices</h2>
-        <p>The server saves an inbox snapshot, choices, drafts, send records and settings in <code>~/.local/state/dayfold-mail</code>. This can include account addresses, sender names, subjects, previews and draft text. The browser stores your layout preference.</p>
-        <p>The Mac, iPhone and iPad clients remember the server address and display mail in a temporary web session. Attachment downloads use temporary storage. Files you export stay where you save them.</p>
+        <h2>Stored mail and settings</h2>
+        <p>The server saves account addresses, sender names, subjects, previews, drafts, send records, filters, choices and settings under <code>~/.local/state/dayfold-mail</code>. The optional command-line report shows counts and freshness. Sharing it can reveal how active your inbox is.</p>
+        <p>The browser remembers your appearance preference. The Apple apps use a temporary web session and remember your server address. Downloads use temporary storage. Exported files remain where you save them.</p>
+      </section>
+      <section id="ai">
+        <h2>Optional Apple Intelligence</h2>
+        <p>AI is off by default in Dayfold. If you opt in on a <a href="https://support.apple.com/en-us/121115">compatible device</a>, Dayfold uses Apple’s on-device model to suggest categories, prepare a brief or draft a reply. A suggestion uses one preview. A brief can use up to 12. Previews may include sender names, subjects and snippets.</p>
+        <p>Dayfold saves suggested categories on your server. A reply you edit can be saved as a draft. Sending still requires your confirmation. You can turn off Apple Intelligence for Dayfold in Settings under AI &amp; privacy.</p>
       </section>
       <section>
-        <h2>Optional AI and reports</h2>
-        <p>AI is off by default. If you enable it, a brief or suggested reply sends preview data to Ollama on the server machine. A brief uses up to 12 recent previews. A suggestion uses one. Previews can include names, subjects and snippets. Check how your model service handles logs before enabling it.</p>
-        <p>The separate command-line report outputs counts and freshness information. Sharing those numbers can reveal how active your inbox is.</p>
-      </section>
-      <section>
-        <h2>Control access and remove data</h2>
-        <p>Stop the server with <strong>Ctrl+C</strong> to end its session. Closing a browser tab leaves it running. To revoke access, remove the app’s authorization in your Google account or revoke the app password with your mail provider.</p>
-        <p>To erase local state, stop the server and remove the Dayfold state folder after saving any drafts you need. Review backups, downloaded files, browser data and your Google client JSON separately.</p>
-        <p>Whoever operates the server controls its security, backups and retention. Use a trusted computer and keep the local port private. If someone else runs your server, ask them about access and deletion. Read the <a href="https://github.com/zach-highley/dayfold-mail/blob/main/SECURITY.md">security guide</a> for more.</p>
+        <h2>Disconnecting and deleting data</h2>
+        <p>Disconnect an account in Mail accounts to remove its saved access from the server’s vault. To revoke access at the provider, remove the Google authorization or revoke the app password. Closing a browser tab leaves your server running.</p>
+        <p>Disconnect saved accounts before removing local data. Save any drafts you need, stop the server and remove its state folder. Check backups, downloads, browser storage and any separate copies of your Google client configuration.</p>
+        <p>The server operator controls security, backups and retention. Keep the local port private. If someone else operates your server, ask them about access and deletion. Read the <a href="https://github.com/zach-highley/dayfold-mail/blob/main/SECURITY.md">security guide</a> for details.</p>
       </section>
     </div>
   </main>
   <footer class="wrap">
-    <a class="brand" href="./"><img src="icon.svg" width="28" height="28" alt="">Dayfold</a>
-    <a href="./">Back to Dayfold <span aria-hidden="true">↑</span></a>
+    <a class="brand" href="./"><img src="icon.svg" width="26" height="26" alt="">Dayfold</a>
+    <a href="./">Back to Dayfold <span aria-hidden="true">←</span></a>
   </footer>
 </body>
 </html>

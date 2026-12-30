@@ -64,6 +64,7 @@ class TestBridge(unittest.TestCase):
         self.assertTrue(all(r['reason'] == 'A' and r['priority'] and not r['routine']
                             for r in first['items']))
         self.assertNotIn('TEST-1', json.dumps(first))
+        self.first.profile.return_value['historyId'] = '2'
         self.first.history.return_value = dict(history=[dict(messages=[dict(id='TEST-1')])])
         result, = self.talk(dict(action='sync'))
         self.assertEqual(ids, [r['id'] for r in result['value']['items']])
@@ -72,6 +73,7 @@ class TestBridge(unittest.TestCase):
         self.second.message.assert_not_called()
 
     def test_expired_history_falls_back_to_full_sync(self):
+        self.first.profile.return_value['historyId'] = '2'
         self.first.history.side_effect = connect.gmail.GmailError(status=404)
         self.assertEqual(len(self.bridge.sync()['items']), 4)
         self.assertEqual(self.first.summary.call_count, 4)
@@ -98,6 +100,16 @@ class TestBridge(unittest.TestCase):
         self.assertEqual(results[1], dict(ok=True, value=dict(name='attachment.txt', base64='YWJj')))
         self.assertEqual(results[2:], [dict(ok=False)]*3)
         self.second.message.assert_not_called()
+
+    def test_body_projects_visible_recipients_only_when_complete(self):
+        row = self.first.message('TEST-1')
+        self.first.message.side_effect = None
+        self.first.message.return_value = dict(row, to=[ADDRESS], cc=[OTHER], bcc=['hidden@example.test'])
+        body = connect.read(self.first, 'TEST-1', '')
+        self.assertEqual((body['to'], body['cc']), ([ADDRESS], [OTHER]))
+        self.assertNotIn('hidden@', str(body))
+        del self.first.message.return_value['cc']
+        self.assertNotIn('to', connect.read(self.first, 'TEST-1', ''))
 
     def test_send_requires_account_opt_in_confirmation_and_exact_sender(self):
         request = dict(action='send', account=self.a.info, message=MESSAGE)

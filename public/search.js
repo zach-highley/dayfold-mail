@@ -1,5 +1,8 @@
 // AND terms and quoted phrases. No regular expressions or user code run on mail.
 'use strict';
+const categories={warm:'Warm & Fuzzy',support:'Business Support',sponsor:'Sponsorships',
+ finance:'Finance',travel:'Travel',updates:'Updates',personal:'Personal',other:'Other'};
+function categoryFor(r){return Object.hasOwn(categories,r.category)?r.category:'other'}
 function compileQuery(input,context) {
  const terms=input.toLowerCase().match(/(?:[^\s"]+|"[^"]*")+/g)||[];
  const tests=terms.map(term=>{
@@ -12,8 +15,10 @@ function compileQuery(input,context) {
     case 'from':test=r=>(r.name+' '+r.sender).toLowerCase().includes(value);break;
     case 'subject':test=r=>r.subject.toLowerCase().includes(value);break;
     case 'account':test=r=>context.address(r).toLowerCase().includes(value);break;
+    case 'category':
+    case 'filter':test=r=>categoryFor(r)===value||categories[categoryFor(r)].toLowerCase()===value;break;
     case 'is':{
-     const filters={unread:r=>r.unread,read:r=>!r.unread,pinned:context.pinned,returned:context.due,
+     const filters={unread:r=>r.unread,read:r=>!r.unread,flagged:context.flagged,pinned:context.flagged,returned:context.due,
        focus:r=>context.inbox(r)&&context.focus(r),inbox:context.inbox,later:context.later,done:r=>r.done,
        important:r=>r.important,old:r=>r.old,routine:r=>r.routine};
      if(Object.hasOwn(filters,value))test=filters[value];break;

@@ -26,6 +26,7 @@ targets:
       path: Generated/iOS-Info.plist
       properties:
         CFBundleDisplayName: Dayfold
+        ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -51,6 +52,7 @@ targets:
       path: Generated/macOS-Info.plist
       properties:
         CFBundleDisplayName: Dayfold
+        ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity

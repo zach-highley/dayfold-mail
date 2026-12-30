@@ -10,3 +10,13 @@ test('TEST quoted filters, account scope, negation, dates, unknown terms',()=>{
     'subject:"monday hello" -from:other','is:focus test','one@example.test']) assert(check(q));
  for(const q of ['is:read','subject:last','from:unknown','account:work','before:2025-05-01','is:constructor'])assert(!check(q));
 });
+test('TEST named filters, merged flags, previous pin queries, and automatic fallback',()=>{
+ const row={category:'warm',flagged:true,search:''};
+ const check=q=>compileQuery(q,{flagged:r=>r.flagged||r.star})(row);
+ for(const term of ['is:flagged','is:pinned','category:warm','filter:"Warm & Fuzzy" -category:sponsor'])assert(check(term));
+ for(const term of ['category:constructor','category:other','category:support','-is:flagged'])assert(!check(term));
+ row.flagged=false;row.star=true;row.category='support';
+ assert(check('category:"Business Support" is:flagged'));
+ delete row.category;
+ assert(check('category:other'));
+});

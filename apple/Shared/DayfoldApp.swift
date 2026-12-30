@@ -22,6 +22,15 @@ private struct MailCommands: Commands {
     @FocusedObject private var session: MailSession?
 
     var body: some Commands {
+        #if os(macOS)
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { session?.activate(.settings) }
+                .keyboardShortcut(",", modifiers: .command)
+                .disabled(session?.ready != true)
+            Button("Server settings…") { session?.showServer = true }
+                .disabled(session == nil)
+        }
+        #endif
         CommandGroup(replacing: .newItem) {
             Button("Compose") { session?.activate(.compose) }
                 .keyboardShortcut("n")
@@ -54,7 +63,12 @@ struct RootView: View {
                     .sheet(isPresented: $settings) {
                         ConnectionForm(initial: origin.authority, managed: managed != nil) { newServer in
                             settings = false
-                            if managed == nil { server = newServer }
+                            if managed == nil {
+                                if newServer != origin.authority {
+                                    UserDefaults.standard.removeObject(forKey: IntelligenceBridge.key)
+                                }
+                                server = newServer
+                            }
                             sessionID = UUID()
                         }
                     }
@@ -219,8 +233,9 @@ private struct Inbox: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .navigation) {
-                    Button("Server settings", systemImage: "slider.horizontal.3") { request(.settings) }
-                        .keyboardShortcut(",", modifiers: .command)
+                    Button("Settings", systemImage: "gearshape") {
+                        if session.ready { session.activate(.settings) } else { request(.settings) }
+                    }
                 }
                 #if os(macOS)
                 ToolbarItemGroup(placement: .primaryAction) {
@@ -241,6 +256,18 @@ private struct Inbox: View {
             }
         }
         .focusedSceneObject(session)
+        .onChange(of: session.showServer) { _, show in
+            if show {
+                session.showServer = false
+                request(.settings)
+            }
+        }
+        .alert("Enable Apple Intelligence?", isPresented: $session.askForAI) {
+            Button("Enable") { session.intelligence.resolve(true) }
+            Button("Cancel", role: .cancel) { session.intelligence.resolve(false) }
+        } message: {
+            Text("Allow \(session.origin.authority) to use previews on this device for categories, briefs and draft replies. Categories sync with your server. You review every send.")
+        }
         .alert(item: $requested) { change in
             let reload = change == .reload
             return Alert(
@@ -273,6 +300,9 @@ private struct Inbox: View {
             .disabled(!session.ready).help("Today")
         Button("Commands", systemImage: "command") { session.activate(.commands) }
             .disabled(!session.ready).help("Commands (⌘K)")
+        #if os(iOS)
+        Button("Server settings", systemImage: "network") { request(.settings) }
+        #endif
     }
 
     private var reload: some View {

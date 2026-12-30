@@ -57,7 +57,7 @@ test('TEST opt-ins are independent, durable, exact and off by default',async t=>
 });
 
 test('TEST cleanup protects touched, recent, marked, unread, incomplete and stale messages',async t=>{
-  const blocked=[{routine:false},{old:false},{unread:true},{unread:null},{priority:true},{important:true},
+  const blocked=[{categorySource:'manual'},{routine:false},{old:false},{unread:true},{unread:null},{priority:true},{important:true},
     {flagged:true},{protected:true},{reason:'A'},{time:now-30*day},{header:''},{time:0}];
   const f=fixture(t,[row(0),row(1),row(2),row(3),...blocked.map((edit,i)=>row(i+4,edit))]);
   await f.set(false,true);
@@ -199,4 +199,17 @@ test('TEST fixed loopback transport never follows redirects',async t=>{
     assert.equal(o.port,11434);
     assert.equal(o.agent,false);
   }
+});
+
+test('TEST a device-only host refuses all server model use, even a prior opt-in',async t=>{
+  const choices=store(':memory:'),app=assistant(':memory:',choices,null);
+  t.after(()=>{app.close();choices.close()});
+  const request=t.mock.method(http,'request',()=>{throw Error('Unexpected request')});
+  const snapshot={at:now,indexTime:now,items:[row(1)]};
+  const run=(op,input={})=>app.dispatch(op,input,snapshot,'TEST',now);
+  assert.deepEqual((await run('settings')).value,{available:false,ai:false,cleanup:false});
+  assert.equal((await run('settings',{ai:true,cleanup:false})).status,403);
+  assert.equal((await run('brief')).status,403);
+  assert.equal((await run('suggest',{id:makeId(1)})).status,403);
+  assert.equal(request.mock.callCount(),0);
 });

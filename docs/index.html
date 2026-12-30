@@ -3,86 +3,106 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Organize multiple mail accounts in a private inbox you host. Explore Dayfold’s three layouts for keyboard and touch.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Dayfold · Self-hosted email for Gmail, iCloud and IMAP</title>
+  <meta name="description" content="Bring your mail accounts together in Dayfold, an open-source inbox you host. Find messages with automatic filters, flag what matters and review every reply.">
   <meta name="referrer" content="no-referrer">
-  <title>Dayfold · A private inbox for all your accounts</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="canonical" href="https://zach-highley.github.io/dayfold-mail/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Dayfold · Your inboxes, together.">
+  <meta property="og:description" content="An open-source inbox you host for Gmail, iCloud and IMAP.">
+  <meta property="og:url" content="https://zach-highley.github.io/dayfold-mail/">
+  <meta property="og:image" content="https://zach-highley.github.io/dayfold-mail/harbor.png">
+  <meta property="og:image:alt" content="A fictional TEST inbox in Dayfold’s light Harbor view">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
 </head>
 <body>
-  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="out" viewBox="0 0 20 20"><path d="M4 16 16 4M5 4h11v11"/></symbol>
-  </svg>
   <a class="skip" href="#main">Skip to content</a>
   <header class="wrap">
-    <a class="brand" href="./"><img src="icon.svg" alt="" width="36" height="36">Dayfold</a>
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="35" height="35">Dayfold</a>
     <nav aria-label="Main">
-      <a href="#layouts">Layouts</a>
       <a class="more" href="#features">How it works</a>
-      <a href="https://github.com/zach-highley/dayfold-mail">GitHub<svg aria-hidden="true"><use href="#out"/></svg></a>
+      <a href="privacy.html">Privacy</a>
+      <a href="https://github.com/zach-highley/dayfold-mail">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
   <main id="main">
-    <section class="wrap hero" aria-labelledby="title">
-      <div>
-        <h1 id="title">Many accounts.<br>One <em>quiet</em> inbox.</h1>
-        <p>Dayfold brings your mail together in a private space you host. Sort it with a keyboard at your desk or a thumb on the go.</p>
-        <a class="button" href="https://github.com/zach-highley/dayfold-mail#quick-start">Install locally <svg aria-hidden="true"><use href="#out"/></svg></a>
-        <span class="note">Open source</span>
-      </div>
-      <img class="boat" src="fold.svg" width="560" height="400" alt="">
-    </section>
-
-    <section id="layouts" class="wrap" aria-labelledby="layout-title">
-      <div class="toolbar">
-        <h2 id="layout-title">Choose a layout</h2>
-        <fieldset hidden>
-          <legend class="sr">Preview layout</legend>
-          <label><input type="radio" name="layout" value="harbor" checked><span>Harbor</span></label>
-          <label><input type="radio" name="layout" value="nightshift"><span>Nightshift</span></label>
-          <label><input type="radio" name="layout" value="paper"><span>Paper</span></label>
-        </fieldset>
-      </div>
-      <figure data-layout="harbor">
-        <div class="screens">
-          <img class="desktop" width="1440" height="940" src="harbor.png" alt="Harbor inbox on desktop with fictional messages">
-          <img class="phone" width="390" height="844" src="harbor-phone.png" alt="Harbor inbox on a phone with fictional messages">
+    <div class="showcase">
+      <section class="hero wrap" aria-labelledby="title">
+        <h1 id="title">Your inboxes, <em>together.</em></h1>
+        <p>Dayfold brings Gmail, iCloud and IMAP into one private inbox you host. Find the message you need and reply from the right account.</p>
+        <div class="actions">
+          <a class="button" href="#setup">Get started <span aria-hidden="true">↓</span></a>
+          <a href="https://github.com/zach-highley/dayfold-mail">View source <span aria-hidden="true">↗</span></a>
         </div>
-        <figcaption><span>TEST</span> Fictional accounts and messages</figcaption>
+      </section>
+      <section id="layouts" class="wrap" aria-label="Inbox preview">
+        <fieldset hidden>
+          <legend class="sr">Preview an appearance</legend>
+          <label><input type="radio" name="layout" value="harbor" checked><span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Harbor</span></label>
+          <label><input type="radio" name="layout" value="nightshift"><span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 14.5A9 9 0 0 1 9.5 3.3 9 9 0 1 0 20.7 14.5Z"/></svg>Nightshift</span></label>
+          <label><input type="radio" name="layout" value="paper"><span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>Paper</span></label>
+        </fieldset>
+        <figure>
+          <picture>
+            <source media="(max-width: 650px)" srcset="harbor-phone.png" width="390" height="844">
+            <img src="harbor.png" width="1440" height="940" fetchpriority="high" alt="Harbor shows all inboxes with unread counts, automatic filters and a message about cover proofs.">
+          </picture>
+          <figcaption><span>TEST</span> Fictional accounts and messages</figcaption>
+        </figure>
+      </section>
+    </div>
+
+    <section id="features" class="wrap workflow" aria-labelledby="daily">
+      <div>
+        <h2 id="daily">A morning in Dayfold</h2>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 11 7-4V4q1-5 2 0v3l8 4v2l-8-2v6l3 3v1l-4-1-4 1v-1l3-3v-6l-7 2Z"/></svg>
+          <h3>Find the flight</h3>
+          <p>Open Travel to find your check-in email, even if you forget which account you used. Automatic filters work with AI off. You can correct a category on any message.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4q4-2 7 0t7 0v10q-4 2-7 0t-7 0"/></svg>
+          <h3>Keep the cover proofs handy</h3>
+          <p>Swipe right or press <kbd>F</kbd> to flag a message. Open Flagged to see it alongside existing mailbox flags. Your provider’s flags and read status stay the same.</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7v-4q8-1 11 4 0-11-11-10Z"/></svg>
+          <h3>Reply when you’re ready</h3>
+          <p>Save a draft, or press <kbd>H</kbd> to bring the message back later. Sending is optional for each account. Review the sender, recipients and message before you confirm.</p>
+        </article>
+      </div>
+      <figure>
+        <img src="harbor-reader.png" loading="lazy" width="390" height="844" alt="A fictional TEST message in the phone reader with Reply, Reply All, Forward and Flag controls.">
       </figure>
     </section>
 
-    <section class="wrap features" id="features" aria-label="How it works">
-      <article>
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 5h22v17H15l-7 5v-5H5zM11 11h10m-10 5h6"/></svg>
-        <h2>Know why</h2>
-        <p>See why a message stands out, from a payment issue to a request for a reply. You decide what deserves attention.</p>
-      </article>
-      <article>
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 12h15a8 8 0 1 1 0 16h-6M12 5l-7 7 7 7"/></svg>
-        <h2>Change your mind</h2>
-        <p>Star a message, set it aside for later or mark it done. Undo those choices in Dayfold. Your original mailbox stays as it was.</p>
-      </article>
-      <article>
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 5H5v22h4M23 5h4v22h-4M12 20v-4m4 4V10m4 10v-7"/></svg>
-        <h2>Share just the count</h2>
-        <p>Give a local agent the inbox totals it needs for a daily check while keeping senders, subjects and snippets out of the report.</p>
-      </article>
-    </section>
-    <section class="wrap install" aria-labelledby="start">
+    <section id="setup" class="wrap setup" aria-labelledby="start">
       <div>
-        <h2 id="start">Make it yours.</h2>
-        <p>Get the source and follow the quick start on your own machine.</p>
+        <h2 id="start">Run Dayfold yourself</h2>
+        <p>Dayfold is open source. Start on a Mac or Linux computer you trust, then open Settings to add your accounts.</p>
+        <a class="button" href="https://github.com/zach-highley/dayfold-mail#quick-start">Open quick start <span aria-hidden="true">↗</span></a>
       </div>
-      <a class="button" href="https://github.com/zach-highley/dayfold-mail#quick-start">Open quick start <svg aria-hidden="true"><use href="#out"/></svg></a>
+      <div class="steps">
+        <h3>Connect your inboxes</h3>
+        <p>For Gmail, set up a Google OAuth client and sign in through your browser. For iCloud, use an app-specific password. For other IMAP accounts, enter your provider’s server settings on the local computer.</p>
+        <h3>Use a Mac, iPhone or iPad</h3>
+        <p>Build the <a href="https://github.com/zach-highley/dayfold-mail/blob/main/apple/README.md">Apple apps</a> from source. The included server runs locally. An iPhone or iPad needs a private HTTPS connection you set up separately.</p>
+        <h3>Choose whether to use AI</h3>
+        <p>On compatible devices, opt in to Apple Intelligence for suggested replies, a daily brief and help sorting mail. It works from previews on your device. <a href="privacy.html#ai">See what it uses</a>.</p>
+      </div>
     </section>
   </main>
   <footer class="wrap">
-    <a class="brand" href="./"><img src="icon.svg" width="28" height="28" alt="">Dayfold</a>
+    <a class="brand" href="./"><img src="icon.svg" width="26" height="26" alt="">Dayfold</a>
     <a href="privacy.html">Privacy</a>
-    <a href="https://github.com/zach-highley/dayfold-mail">View source <svg aria-hidden="true"><use href="#out"/></svg></a>
+    <a href="https://github.com/zach-highley/dayfold-mail/blob/main/SECURITY.md">Security <span aria-hidden="true">↗</span></a>
   </footer>
 </body>
 </html>

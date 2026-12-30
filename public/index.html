@@ -8,41 +8,59 @@
 <link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/icon.png">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/paper.css"><link rel="stylesheet" href="/terminal.css">
+<link rel="stylesheet" href="/settings.css"><link rel="stylesheet" href="/accounts.css">
 <title>Dayfold Mail</title>
 </head>
 <body>
 <main>
-<aside>
-  <div class="brand"><img src="/icon.svg" width="32" height="32" alt="">Dayfold<button id="closeMenu" aria-label="Close sidebar" data-icon="close"></button></div>
-  <div id="shortcuts"><button data-icon="priority" id="today">Today</button><button data-icon="edit" id="drafts">Drafts</button></div>
+<aside aria-label="Mailboxes">
+ <div class="brand"><img src="/icon.svg" width="30" height="30" alt="">Dayfold<button id="closeMenu" aria-label="Close sidebar" data-icon="close"></button></div>
+ <div class="rail">
   <nav id="views" aria-label="Mailboxes"></nav>
-  <div class="section">Accounts</div><nav id="accounts" aria-label="Accounts"></nav>
-  <footer><button id="settings" data-icon="settings">Settings</button><button id="layout" data-icon="panel">Appearance</button><button id="help" data-icon="keyboard">Controls & privacy</button><button id="sync" data-icon="refresh">Connecting…</button></footer>
+  <button id="today" data-icon="calendar">Today</button>
+  <button id="drafts" data-icon="draft">Drafts</button>
+  <details id="moreViews"><summary>More</summary><nav id="secondary" aria-label="More mailboxes"></nav></details>
+  <h2 class="section">Filters</h2><nav id="filters" aria-label="Filters"></nav>
+  <details id="accountList"><summary>Accounts <span id="accountCount"></span></summary><nav id="accounts" aria-label="Accounts"></nav></details>
+ </div>
+ <footer><button id="settings" data-icon="settings">Settings</button><button id="commands" title="Commands (⌘ K)" aria-label="Commands" data-icon="command"></button></footer>
 </aside>
 <button id="shade" aria-label="Dismiss sidebar"></button>
 <section id="list">
- <header><button id="menu" aria-label="Show sidebar" data-icon="panel"></button><h1>Inbox</h1><span id="count"></span><button id="unread" title="Unread only" aria-label="Unread only" aria-pressed="false" data-icon="filter"></button><button id="compose" title="Compose (C)" aria-label="Compose" data-icon="edit"></button></header>
- <div id="searchBox"><span data-icon="search"></span><input id="search" placeholder="Search all inboxes" type="search" autocomplete="off" autocapitalize="off" aria-label="Search all inboxes"><kbd>/</kbd></div>
+ <header><button id="menu" aria-label="Mailboxes" data-icon="panel"></button><h1>All Inboxes</h1><span id="count"></span></header>
+ <div id="searchBox"><span data-icon="search"></span><input id="search" placeholder="Search all mail" type="search" autocomplete="off" autocapitalize="off" aria-label="Search all mail"><kbd>/</kbd></div>
  <div id="tabs"></div>
  <div id="warning" role="status" hidden></div>
  <div id="rows" aria-label="Messages"></div>
+ <div id="dock">
+  <button id="unread" title="Unread only" aria-label="Unread only" aria-pressed="false" data-icon="filter"></button>
+  <button id="sync" data-icon="refresh">Connecting…</button>
+  <button id="compose" title="Compose (C)" aria-label="Compose" data-icon="edit"></button>
+ </div>
 </section>
-<article>
-
- <header id="tools">
-  <button id="back" data-icon="left">Inbox</button>
-  <button id="star" title="Pin in Inbox (F)" aria-label="Pin" data-icon="star"></button>
-  <button id="later" title="Later (H)" data-icon="clock">Later</button>
-  <button id="done" title="Done (E)" data-icon="check">Done</button>
-  <div class="space"></div>
-  <button id="prev" aria-label="Previous (K)" data-icon="up"></button><button id="next" aria-label="Next (J)" data-icon="down"></button>
+<article aria-label="Message">
+ <header id="tools" aria-label="Message actions">
+  <button id="back" aria-label="Back" data-icon="left"><span>Back</span></button>
+  <div class="tool-group" role="group" aria-label="Respond">
+   <button id="reply" title="Reply (R)" aria-label="Reply" data-icon="reply" disabled><span>Reply</span></button>
+   <button id="replyAll" title="Reply All (Shift R)" aria-label="Reply All" data-icon="replyAll" disabled><span>Reply All</span></button>
+   <button id="forward" title="Forward (Shift F)" aria-label="Forward" data-icon="forward" disabled><span>Forward</span></button>
+  </div>
+  <div class="tool-group" role="group" aria-label="Organize">
+   <button id="star" title="Flag (F)" aria-label="Flag" data-icon="flag" disabled></button>
+   <button id="more" title="More actions" aria-label="More actions" data-icon="more" disabled></button>
+  </div>
+  <div class="tool-group" role="group" aria-label="Navigate messages">
+   <button id="prev" title="Previous (K)" aria-label="Previous" data-icon="up" disabled></button>
+   <button id="next" title="Next (J)" aria-label="Next" data-icon="down" disabled></button>
+  </div>
  </header>
  <div id="reader"></div>
- <div class="keys"><span><kbd>J</kbd> <kbd>K</kbd> Navigate</span><span><kbd>F</kbd> Pin</span><span><kbd>H</kbd> Later</span><span><kbd>E</kbd> Done</span><button id="commands">Commands <kbd>⌘ K</kbd></button></div>
 </article>
 </main>
 <dialog id="dialog"></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="/search.js"></script><script src="/app.js"></script><script src="/compose.js"></script><script src="/client.js"></script>
+<script src="/search.js"></script><script src="/app.js"></script><script src="/compose.js"></script>
+<script src="/accounts.js"></script><script src="/ondevice.js"></script><script src="/settings.js"></script><script src="/client.js"></script>
 </body>
 </html>

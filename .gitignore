@@ -3,6 +3,8 @@
 .env
 .env.*
 credentials*.json
+google-client*.json
+*oauth-client*.json
 client_secret*.json
 client*.json
 token*.json

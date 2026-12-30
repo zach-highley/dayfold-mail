@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
 const {PassThrough} = require('node:stream');
 const {setImmediate: tick} = require('node:timers/promises');
-const {bridge} = require('./connector.cjs');
+const {bridge, managed} = require('./connector.cjs');
 
 const account = {id: 'a'.repeat(32), address: 'tester@example.test', provider: 'Google'};
 const second = {id: 'b'.repeat(32), address: 'another@example.test', provider: 'IMAP'};
@@ -13,20 +13,25 @@ const item = {id: 'c'.repeat(32), account: account.id, subject: 'TEST private'};
 const snapshot = {accounts: [account, second], items: [item], senders: [account.id]};
 const message = {from: account.address, to: [second.address], cc: [], bcc: [], subject: 'TEST', text: 'TEST'};
 
-function fixture(t, options = {}) {
+function fakeChild() {
   const writes = [];
   const child = Object.assign(new EventEmitter(), {
     stdin: new PassThrough(), stdout: new PassThrough(), killed: false,
     signalCode: null, exitCode: null, kill() {this.killed = true}
   });
   child.stdin.on('data', line => writes.push(JSON.parse(line.toString())));
-  const connector = bridge(child, options);
-  t.after(() => connector.close());
   function respond(value) {
     const body = Buffer.from(JSON.stringify({ok: true, value}) + '\n');
     child.stdout.write(body.subarray(0, 8));
     child.stdout.write(body.subarray(8));
   }
+  return {child, writes, respond};
+}
+
+function fixture(t, options = {}) {
+  const {child, writes, respond} = fakeChild();
+  const connector = bridge(child, options);
+  t.after(() => connector.close());
   async function start() {
     const ready = connector.sync();
     await tick();
@@ -61,6 +66,7 @@ test('TEST disabled sender and mismatched account fail without reaching the work
   const current = await start();
   current.senders.push(second.id);
   await assert.rejects(connector.send({...message, from: second.address}));
+  await assert.rejects(connector.send(message, second.id));
   await assert.rejects(connector.read(second, item));
   await assert.rejects(connector.read(account, item, '../'));
   assert.equal(writes.length, 1);
@@ -152,4 +158,146 @@ serve(Bridge([Account('Google', ADDRESS, provider(ADDRESS), True),
   assert.equal(attachment.base64, 'YWJj');
   await assert.rejects(connector.send({...message, from: second.address}));
   assert.equal(await connector.send(message), true);
+});
+
+test('TEST managed setup, pinned callback and disconnect through isolated JSON pipes', async t => {
+  const {spawn} = require('node:child_process');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'TEST-connections-')));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const origin = 'https://mail.example.test';
+  const redirectUri = origin + '/oauth/google/callback';
+  const script = `
+import sys
+sys.path.insert(0, '.')
+from unittest.mock import patch
+from providers.test_connections import Memory, provider
+import connect
+sys.argv = ['TEST', '--managed']
+with patch.object(connect.google_auth, '_post', return_value=dict(
+    access_token='TEST-ACCESS', refresh_token='TEST-REFRESH', token_type='Bearer',
+    expires_in=3600, scope=connect.google_auth.READ)), \\
+    patch('providers.vault.Vault._backend', return_value=Memory()), \\
+    patch.object(connect.gmail, 'Gmail', side_effect=lambda _, address: provider(address)), \\
+    patch.object(connect.standard_mail, 'StandardMail', side_effect=lambda **kwargs: provider(kwargs['address'])):
+    sys.exit(connect.main())
+`;
+  const child = spawn('python3', ['-I', '-B', '-c', script], {
+    cwd: __dirname, env: {PATH: process.env.PATH}, stdio: ['pipe', 'pipe', 'ignore']
+  });
+  const apple = {...second, address: 'dayfold-test-only@icloud.com', provider: 'iCloud'};
+  const link = bridge(child, {timeout: 5000, settings: {root, origin, allowed: [account, apple]}});
+  t.after(() => link.close());
+  assert.equal((await link.connections()).googleStatus, 'missing');
+  fs.writeFileSync(path.join(root, 'google-client.json'), JSON.stringify({web: {
+    client_id:'TEST.apps.googleusercontent.com', client_secret:'TEST-only', redirect_uris:[redirectUri]
+  }}), {mode:0o600});
+  assert.equal((await link.connections()).googleReady, true);
+  const login = await link.google({address:account.address}, 'TEST-peer');
+  const callback = new URL(redirectUri);
+  callback.searchParams.set('state', new URL(login.url).searchParams.get('state'));
+  callback.searchParams.set('code', 'TEST-CODE');
+  await assert.rejects(link.callback(callback.href, 'other-peer'));
+  assert.deepEqual(await link.callback(callback.href, 'TEST-peer'), {id:account.id});
+  const single = await link.sync();
+  assert.deepEqual(single.accounts, [account]);
+  await link.icloud({address:apple.address, password:'test-test-test-test', allowSend:true});
+  const both = await link.sync();
+  assert.deepEqual(both.senders, [apple.id]);
+  assert.deepEqual(both.accounts, [account, apple]);
+  assert.doesNotMatch(JSON.stringify(await link.connections()), /TEST-REFRESH|TEST-ACCESS|test-test-test-test/);
+  assert.equal(await link.disconnect({id:apple.id}), true);
+  await assert.rejects(link.send({...message, from:apple.address}));
+  assert.deepEqual((await link.sync()).accounts, [account]);
+});
+
+test('TEST managed response projection and local-only IMAP', async t => {
+  const origin = 'http://127.0.0.1:8811';
+  const {connector, writes, respond} = fixture(t, {settings:{root:'/TEST', origin}});
+  assert.equal(writes[0].action, 'configure');
+  const status = connector.connections();
+  await tick();
+  respond({accounts:[{...account, status:'connected', refresh:'TEST-private'}], clientType:'desktop',
+    googleStatus:'missing', redirectUri:origin+'/oauth/google/callback', imapReady:true, extra:'TEST-private'});
+  const view = await status;
+  assert.equal(view.imapReady, true);
+  assert.doesNotMatch(JSON.stringify(view), /TEST-private/);
+  const options = {address:account.address, imapHost:'mail.example.test', password:'TEST-private'};
+  const added = connector.imap(options);
+  await tick();
+  assert.deepEqual(writes[2], {action:'imap', ...options, allowSend:false});
+  respond({id:account.id, unexpected:'TEST-private'});
+  assert.deepEqual(await added, {id:account.id});
+  for (const settings of [{origin, allowed:[account]}, {origin:'https://mail.example.test'}]) {
+    const remote = fixture(t, {settings});
+    await assert.rejects(remote.connector.imap(options));
+    assert.equal(remote.writes.length, 1);
+  }
+});
+
+test('TEST malformed authorization links never reach clients', async t => {
+  const origin = 'https://mail.example.test';
+  const {connector, respond} = fixture(t, {settings:{origin}});
+  const login = connector.google({address:account.address}, 'TEST-peer');
+  await tick();
+  respond({url:'https://accounts.google.com/o/oauth2/v2/auth?client_secret=TEST-private'});
+  await assert.rejects(login, {message:'Mail connection unavailable'});
+});
+
+test('TEST managed child loss rejects existing queue, no send replay after new sync', async t => {
+  const children = [];
+  const link = managed(() => {
+    const next = fakeChild();
+    children.push(next);
+    return next.child;
+  }, {origin:'https://mail.example.test'});
+  t.after(() => link.close());
+  const first = link.sync();
+  await tick();
+  children[0].respond(snapshot);
+  await first;
+  const send = assert.rejects(link.send(message));
+  const queued = assert.rejects(link.connections());
+  await tick();
+  assert.equal(children[0].writes.at(-1).action, 'send');
+  children[0].child.stdout.end();
+  await Promise.all([send, queued]);
+  await assert.rejects(link.send(message));
+  assert.equal(children.length, 1);
+  const fresh = link.sync();
+  await tick();
+  assert.deepEqual(children[1].writes.map(w => w.action), ['configure','sync']);
+  children[1].respond(snapshot);
+  await fresh;
+  link.close();
+  await assert.rejects(link.connections());
+  assert.equal(children.length, 2);
+});
+
+test('TEST managed quota wait releases pipe for cancellation and closes promptly', async t => {
+  const {connector, writes, respond} = fixture(t, {settings:{origin:'https://mail.example.test'}});
+  const scan = assert.rejects(connector.sync());
+  await tick();
+  respond({pending:true, scanned:123, waitMs:50_000});
+  await tick();
+  assert.deepEqual(connector.progress(), {scanned:123, waiting:true});
+  const cancelled = connector.cancel('TEST-peer');
+  await tick();
+  assert.deepEqual(writes.at(-1), {action:'cancel', peer:'TEST-peer'});
+  respond(true);
+  assert.equal(await cancelled, true);
+  connector.close();
+  await scan;
+});
+
+test('TEST managed sync only publishes a complete snapshot after slices', async t => {
+  const {connector, writes, child, respond} = fixture(t, {settings:{origin:'https://mail.example.test'}});
+  child.stdin.on('data', () => {
+    if (writes.length === 2) respond({pending:true, scanned:100, waitMs:0});
+    else respond(snapshot);
+  });
+  assert.deepEqual(await connector.sync(), snapshot);
+  assert.deepEqual(writes.map(row => row.action), ['configure','sync','sync']);
+  assert.equal(connector.progress(), null);
 });

@@ -18,7 +18,10 @@ struct Attachment: FileDocument {
 @MainActor
 final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDownloadDelegate {
     let webView: WKWebView
-    private let origin: ServerOrigin
+    let origin: ServerOrigin
+    let intelligence: IntelligenceBridge
+    @Published var askForAI = false
+    @Published var showServer = false
     private let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private let maxSize = 25 * 1024 * 1024
     private var store: WKContentRuleListStore?
@@ -33,12 +36,16 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
 
     init(origin: ServerOrigin) {
         self.origin = origin
+        intelligence = IntelligenceBridge(origin: origin)
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.addScriptMessageHandler(intelligence, contentWorld: .page, name: "dayfoldAI")
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
+        intelligence.ask = { [weak self] in self?.askForAI = true }
+        intelligence.openServer = { [weak self] in self?.showServer = true }
         webView.navigationDelegate = self
         webView.allowsLinkPreview = false
         load()
@@ -49,7 +56,7 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     }
 
     enum Control: String {
-        case today, commands, compose
+        case today, commands, compose, settings
     }
 
     var ready: Bool { !loading && problem == nil }
@@ -124,6 +131,18 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let target = action.request.url
+        // Only a tapped link to the exact account setup page can leave the view.
+        if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+           action.targetFrame == nil, origin.allows(action.sourceFrame.request.url),
+           target?.absoluteString == origin.authority + "/#connections", let target {
+            decisionHandler(.cancel)
+            #if os(macOS)
+            NSWorkspace.shared.open(target)
+            #else
+            UIApplication.shared.open(target)
+            #endif
+            return
+        }
         if action.shouldPerformDownload && (origin.allows(target) || origin.allowsBlob(target)) {
             decisionHandler(.download)
         } else if action.targetFrame?.isMainFrame == true && origin.allows(target) {
@@ -144,6 +163,11 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
             return decisionHandler(.cancel)
         }
         decisionHandler(response.canShowMIMEType ? .allow : .download)
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        intelligence.cancel()
+        askForAI = false
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

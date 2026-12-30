@@ -47,7 +47,7 @@ function current(snapshot,now) {
     now-snapshot.indexTime>=-60&&now-snapshot.indexTime<=3600;
 }
 function eligible(r,now) {
-  return r.routine===true&&r.old===true&&r.unread===false&&r.flagged===false&&
+  return r.routine===true&&r.categorySource!=='manual'&&r.old===true&&r.unread===false&&r.flagged===false&&
     r.important===false&&r.priority===false&&!r.protected&&!r.reason&&
     Number.isSafeInteger(r.time)&&r.time>0&&r.time<now-30*DAY&&
     typeof r.header==='string'&&/^[^\s<>@]+@[^\s<>@]+$/.test(r.header);
@@ -81,6 +81,7 @@ function assistant(file,choices,request=local) {
   let running=false,closed=false;
 
   async function available() {
+    if(!request)return false;
     try {
       const tags=await request('/api/tags');
       return tags.models.some(m=>m.name===MODEL&&(!m.model||m.model===MODEL)&&
@@ -106,18 +107,19 @@ function assistant(file,choices,request=local) {
 
   async function dispatch(action,input,snapshot,peer,now) {
     if(closed)return fail(503);
-    if(action==='preferences'&&shape(input))return ok({ai:!!read.get().ai});
+    if(action==='preferences'&&shape(input))return ok({ai:!!request&&!!read.get().ai});
     if(action==='settings'){
       if(!shape(input)){
         if(!shape(input,'ai','cleanup')||typeof input.ai!=='boolean'||typeof input.cleanup!=='boolean')
           return fail(400);
+        if(input.ai&&!request)return fail(403);
         save.run(+input.ai,+input.cleanup);
       }
       // A settings check only queries the installed model list. No mail is passed.
       const present=await available();
       if(closed)return fail(503);
       const {ai,cleanup}=read.get();
-      return ok({ai:!!ai,cleanup:!!cleanup,available:present});
+      return ok({ai:!!request&&!!ai,cleanup:!!cleanup,available:present});
     }
     if(action==='history'){
       if(!shape(input))return fail(400);
@@ -127,7 +129,7 @@ function assistant(file,choices,request=local) {
     if(!brief&&action!=='suggest')return fail(404);
     if(brief?!shape(input):!shape(input,'id')||typeof input.id!=='string')return fail(400);
     const settings=read.get();
-    if(!settings.ai)return fail(403);
+    if(!request||!settings.ai)return fail(403);
     if(!current(snapshot,now))return fail(503);
     if(running)return fail(429);
     let rows;

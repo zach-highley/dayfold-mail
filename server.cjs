@@ -1,92 +1,97 @@
 'use strict';
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
-const {connector}=require('./connector.cjs');
-const {validate}=require('./snapshot.cjs');
-const {store}=require('./choices.cjs');
-const {mail}=require('./mail.cjs');
-const {assistant}=require('./assistant.cjs');
-const {handler}=require('./http.cjs');
+const os = require('node:os'), path = require('node:path'), http = require('node:http');
+const {connector} = require('./connector.cjs');
+const {store} = require('./choices.cjs');
+const {categories} = require('./categories.cjs');
+const {mail} = require('./mail.cjs');
+const {assistant} = require('./assistant.cjs');
+const {handler} = require('./http.cjs');
+const {management, project, persist, workspace} = require('./connections.cjs');
 
-function workspace(root) {
-  fs.mkdirSync(root,{mode:0o700,recursive:true});
-  const stat=fs.lstatSync(root);
-  if(!stat.isDirectory()||stat.uid!==process.getuid()||(stat.mode&0o077)!==0)
-    throw Error('Choose a private state directory');
-  return name=>path.join(root,name);
-}
-
-function project(raw){
-  const snapshot=validate(raw);
-  const accounts=new Set(snapshot.accounts.map(a=>a.id));
-  if(!Array.isArray(raw.senders)||!raw.senders.every(id=>accounts.has(id)))throw Error('Invalid permissions');
-  return {...snapshot,senders:[...raw.senders]};
-}
-
-async function start(link,root,port=8811){
-  const file=workspace(root);
-  const choices=store(file('choices.sqlite'));
-  const client=mail(file('mail.sqlite'),link);
-  const agent=assistant(file('settings.sqlite'),choices);
-  let current,timer,server,closed=false;
-  function close(){
-    if(closed)return;
-    closed=true;
+async function start(link, root, port = 8811, {managed = false} = {}) {
+  const file = workspace(root);
+  const choices = store(file('choices.sqlite'));
+  const filters = categories(file('categories.sqlite'));
+  const client = mail(file('mail.sqlite'), link);
+  const agent = assistant(file('settings.sqlite'), choices, null);
+  let current, timer, server, manager, closed = false, generation = 0;
+  function close() {
+    if (closed) return;
+    closed = true;
     clearTimeout(timer);
     server?.close();
     server?.closeAllConnections();
-    link.close();agent.close();client.close();choices.close();
+    manager?.close();
+    link.close(); agent.close(); client.close(); choices.close(); filters.close();
   }
-  async function refresh(){
-    const snapshot=project(await link.sync());
-    if(closed)return;
-    if(current&&current.accounts.map(a=>a.id).sort().join()!==snapshot.accounts.map(a=>a.id).sort().join())
-      throw Error('Account set changed');
-    const temp=file('snapshot.new');
-    const fd=fs.openSync(temp,fs.constants.O_CREAT|fs.constants.O_TRUNC|fs.constants.O_NOFOLLOW|fs.constants.O_WRONLY,0o600);
-    try {fs.writeFileSync(fd,JSON.stringify(snapshot));fs.fsyncSync(fd)}
-    finally {fs.closeSync(fd)}
-    fs.renameSync(temp,file('inbox.json'));
-    current=snapshot;
-    agent.tick(snapshot,Math.floor(Date.now()/1000));
+  function publish(snapshot) {
+    if (closed) return;
+    if (!managed && current && current.accounts.map(a => a.id).sort().join() !==
+        snapshot.accounts.map(a => a.id).sort().join()) throw Error('Account set changed');
+    persist(file('inbox.json'), snapshot || {at: 0, indexTime: 0, accounts: [], items: []});
+    current = snapshot && {...snapshot, generation};
+    if (current) agent.tick(filters.annotate(current), Math.floor(Date.now() / 1000));
   }
-  function schedule(){
-    if(closed)return;
-    timer=setTimeout(async()=>{
-      try{await refresh()}
-      catch{console.error('Refresh failed. Check your account connections.')}
+  async function refresh() {
+    if (manager) return manager.refresh();
+    publish(project(await link.sync()));
+  }
+  function schedule() {
+    if (closed) return;
+    timer = setTimeout(async () => {
+      try { await refresh(); }
+      catch { console.error('Refresh failed. Check your account connections.'); }
       schedule();
-    },120000);
+    }, 120000);
   }
-  try{
-    // Connect in the foreground before opening a listener. Never boot from an old cache.
-    await refresh();
+  try {
+    // The foreground wizard verifies accounts before listening. Managed mode
+    // must expose the account panel first. Neither can serve a previous cache.
+    if (!managed) await refresh();
     let serve;
-    server=http.createServer((req,res)=>serve(req,res));
-    server.requestTimeout=15000;
-    await new Promise((resolve,reject)=>{
-      server.once('error',reject);
-      server.listen(port,'127.0.0.1',resolve);
+    server = http.createServer((req, res) => serve(req, res));
+    server.requestTimeout = 15000;
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', resolve);
     });
-    const origin='http://127.0.0.1:'+server.address().port;
-    serve=handler({permitted:ip=>ip==='127.0.0.1',origin,read:()=>current,
-      choices,mail:client,assistant:agent});
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    if (managed) {
+      manager = management({link, origin, mail: client, root: file('direct'), onSnapshot: publish,
+        onChange() {
+          generation++;
+          current = null;
+          publish(null);
+        },
+        onFailure() { if (current) current = {...current, generation: ++generation, senders: []}; }
+      });
+    }
+    serve = handler({permitted: ip => ip === '127.0.0.1', origin, read: () => current,
+      choices, mail: client, assistant: agent, filters, management: manager});
+    if (manager) void refresh();
     schedule();
-    return {origin,close,refresh};
-  }catch(error){close();throw error}
+    return {origin, close, refresh};
+  } catch (error) { close(); throw error; }
 }
 
-if(require.main===module){
+if (require.main === module) {
   process.umask(0o077);
-  const root=path.join(os.homedir(),'.local/state/dayfold-mail');
-  const run=async()=>{
-    workspace(root);
-    const link=connector();
+  const root = path.join(os.homedir(), '.local/state/dayfold-mail');
+  const run = async () => {
+    const file = workspace(root);
+    const managed = process.argv[2] === '--accounts';
+    if (process.argv.length !== (managed ? 3 : 2)) throw Error('Unknown option');
+    if (managed) workspace(file('direct'));
+    const link = managed ? connector({root: file('direct'), origin: 'http://127.0.0.1:8811'}) : connector();
     let service;
-    const stop=()=>{if(service)service.close();else link.close();process.exit(0)};
-    process.once('SIGINT',stop);process.once('SIGTERM',stop);
-    service=await start(link,root);
-    console.log('Open '+service.origin+' on this computer. Press Ctrl+C to stop.');
+    const stop = () => { if (service) service.close(); else link.close(); process.exit(0); };
+    process.once('SIGINT', stop); process.once('SIGTERM', stop);
+    service = await start(link, root, 8811, {managed});
+    console.log('Open ' + service.origin + (managed ? '/#connections' : '') + ' on this computer. Press Ctrl+C to stop.');
   };
-  run().catch(()=>{console.error('Startup failed. Check the foreground terminal, provider setup, private state directory and port 8811.');process.exitCode=1});
+  run().catch(() => {
+    console.error('Startup failed. Check the foreground terminal, provider setup, private state directory and port 8811.');
+    process.exitCode = 1;
+  });
 }
-module.exports={start};
+module.exports = {start};

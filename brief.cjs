@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {homedir} = require('node:os');
+const {labels,project} = require('./categories.cjs');
 
 const DAY = 86400;
 const reasonNames = new Map([
@@ -40,20 +41,26 @@ function summarize(snapshot, choices, nowSec) {
     Array.from(reasonNames.values(), name => [name, 0])), unknown: 0};
   const result = {...state, accounts: accounts.length, total: items.length,
     inbox: 0, focus: 0, other: 0, later: 0, done: 0, pinned: 0, unread: 0,
-    old: 0, routine: 0, focusReasons};
+    old: 0, routine: 0, flagged: 0, focusReasons,
+    categories: Object.fromEntries(labels.map(key => [key, 0])),
+    categorySources: {rules: 0, manual: 0, ai: 0}};
   const ids = new Set();
   for (const row of items) {
     if (!row || typeof row.id !== 'string' || ids.has(row.id) || !Number.isSafeInteger(row.time))
       return {status: 'unavailable'};
     ids.add(row.id);
     const choice = byId.get(row.id);
-    if (choice?.done) { result.done++; continue; }
     const pinned = choice?.star || row.flagged;
-    // The app's Pinned view includes scheduled messages as well as inbox pins.
+    if (pinned) result.flagged++;
+    if (choice?.done) { result.done++; continue; }
+    // Retain legacy counts for clients that excluded Done flags.
     if (pinned) result.pinned++;
     if (choice?.later > nowSec) { result.later++; continue; }
 
     result.inbox++;
+    result.categories[labels.includes(row.category) ? row.category : 'other']++;
+    const source = ['manual', 'ai', 'rules'].includes(row.categorySource) ? row.categorySource : 'rules';
+    result.categorySources[source]++;
     if (row.unread) result.unread++;
     if (row.old) result.old++;
     if (row.old && row.routine) result.routine++;
@@ -80,7 +87,14 @@ function readBrief() {
   const db = new DatabaseSync(path.join(root, 'choices.sqlite'), {readOnly: true});
   try {
     const choices = db.prepare('SELECT id, star, later, done FROM choices').all();
-    return summarize(snapshot, choices, nowSec);
+    const categoriesFile = path.join(root, 'categories.sqlite');
+    let saved = [];
+    if (fs.existsSync(categoriesFile)) {
+      const index = new DatabaseSync(categoriesFile, {readOnly: true});
+      try { saved = index.prepare('SELECT id,manual,prediction,rev FROM categories').all(); }
+      finally { index.close(); }
+    }
+    return summarize({...snapshot, items: project(snapshot.items, snapshot.accounts, saved)}, choices, nowSec);
   } finally {
     db.close();
   }

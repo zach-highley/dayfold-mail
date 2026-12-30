@@ -204,3 +204,23 @@ test('TEST changes to sender identity or permissions invalidate existing approva
   assert.deepEqual((await f.call('drafts',{})).value,[]);
   assert.equal(send.mock.callCount(),0);
 });
+
+test('TEST visible recipient projection excludes hidden or malformed addresses',async t=>{
+  const result={text:'TEST',replyTo:'reply@example.test',to:['person@example.test'],
+    cc:['cc@example.test'],bcc:['hidden@example.test']};
+  const {call,item}=fixture(t,{transport:{read:async()=>result}});
+  const get=async()=>(await call('message',{id:item.id})).value;
+  assert.deepEqual(await get(),{text:'TEST',replyTo:result.replyTo,to:result.to,cc:result.cc,attachments:[]});
+  result.to.push('not an address');
+  assert.deepEqual(await get(),{text:'TEST',replyTo:result.replyTo,attachments:[]});
+});
+
+test('TEST sender transport replacement invalidates a review with an identical address',async t=>{
+  const send=t.mock.fn(async()=>true);
+  const f=fixture(t,{transport:{send}});
+  f.data.generation=1;
+  const {token}=await f.review();
+  f.data.generation++;
+  assert.equal((await f.call('submit',confirm(token))).status,409);
+  assert.equal(send.mock.callCount(),0);
+});

@@ -49,7 +49,13 @@ function mail(file,transport){
    try {const r=fn();db.exec('COMMIT');return r}
    catch(e){if(db.isTransaction)db.exec('ROLLBACK');throw e}
  };
- let reads=0;
+ let reads=0,sends=0,changing=false;
+ function beginChange(){
+  if(sends||changing)return false;
+  pending.clear();changing=true;
+  return true;
+ }
+ function endChange(){pending.clear();changing=false}
  async function dispatch(action,input,snapshot,peer,now){
   if(!input||typeof input!=='object'||Array.isArray(input))return bad;
   const {id,rev}=input;
@@ -64,7 +70,13 @@ function mail(file,transport){
     try {
       const result=await transport.read(account,item,part);
       if(part)return ok({base64:result.base64,name:result.name});
-      return ok({text:result.text,replyTo:result.replyTo,attachments:result.attachments||[]});
+      const body={text:result.text,replyTo:result.replyTo,attachments:result.attachments||[]};
+      const complete=[result.to,result.cc].every(list=>Array.isArray(list)&&list.every(validAddress));
+      if(complete&&result.to.length+result.cc.length<=49){
+        body.to=result.to;
+        body.cc=result.cc;
+      }
+      return ok(body);
     }finally{reads--}
   }
   if(action==='drafts')return ok(list.all().map(r=>({...JSON.parse(r.body),id:r.id,rev:r.rev,state:r.state})).filter(d=>snapshot.accounts.some(a=>a.address===d.from)));
@@ -79,6 +91,7 @@ function mail(file,transport){
     });
   }
   if(!transport.send)return {status:403};
+  if(changing)return conflict;
   for(const [token,entry] of pending)if(entry.expires<=now)pending.delete(token);
   if(action==='review'){
     if(!uuid(id)||!Number.isInteger(rev)||pending.size>=64)return bad;
@@ -89,14 +102,14 @@ function mail(file,transport){
     const token=randomUUID();
     const sender=snapshot.accounts.find(a=>a.address===body.from).id;
     if(snapshot.senders&&!snapshot.senders.includes(sender))return {status:403};
-    pending.set(token,{peer,id,rev,sender,body,expires:now+180});
+    pending.set(token,{peer,id,rev,sender,route:snapshot.generation,body,expires:now+180});
     return ok({token,body:structuredClone(body)});
   }
   if(action!=='submit'||input.confirm!=='send-once')return bad;
   const entry=pending.get(input.token);
   if(!entry||peer!==entry.peer)return conflict;
   pending.delete(input.token);
-  if(!normalize(entry.body,snapshot.accounts,true)||!snapshot.accounts.some(a=>a.id===entry.sender&&a.address===entry.body.from)||
+  if(entry.route!==snapshot.generation||!normalize(entry.body,snapshot.accounts,true)||!snapshot.accounts.some(a=>a.id===entry.sender&&a.address===entry.body.from)||
     (snapshot.senders&&!snapshot.senders.includes(entry.sender)))return conflict;
   const digest=createHash('sha256').update(JSON.stringify(entry.body)).digest('hex');
   const reserved=transaction(()=>{
@@ -106,10 +119,12 @@ function mail(file,transport){
   });
   if(!reserved)return conflict;
   let state='unconfirmed';
-  try{if(await transport.send(entry.body)===true)state='accepted'}catch{}
+  sends++;
+  try{if(await transport.send(entry.body,entry.sender)===true)state='accepted'}catch{}
+  finally{sends--}
   transaction(()=>{finish.run(state,entry.id);done.run(state,state,entry.id)});
   return ok({state});
  }
- return {dispatch,close:()=>db.close(),capabilities:{read:!!transport.read,send:!!transport.send,drafts:true}};
+ return {dispatch,beginChange,endChange,invalidate:()=>pending.clear(),close:()=>db.close(),capabilities:{read:!!transport.read,send:!!transport.send,drafts:true}};
 }
 module.exports={mail,normalize};

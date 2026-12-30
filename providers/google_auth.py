@@ -1,4 +1,4 @@
-"""In-memory Google Desktop OAuth for Dayfold. Run on the browser's machine.
+"""Google OAuth for a local Desktop client or an operator-configured HTTPS web client.
 
 Pass the parsed Desktop client document, including its top-level installed key.
 Call authorize only in response to a user choosing to connect an account.
@@ -7,7 +7,7 @@ Call authorize only in response to a user choosing to connect an account.
     # Check Gmail users.getProfile before binding this grant to an account.
     renewed = refresh(client_document, grant)
 
-To integrate with an existing loopback listener, disable request logging and
+To integrate with an existing loopback or HTTPS listener, disable request logging and
 forward exactly one full callback URL to the matching in-memory login.
 
     login = begin(client_document, callback_uri, allow_send=True)
@@ -18,6 +18,7 @@ Request send access only on explicit opt-in. The application still needs user
 confirmation for each message and must check the account before sending.
 Keep grants private and separate per account. Never log callbacks or grants.
 See https://developers.google.com/identity/protocols/oauth2/native-app
+and https://developers.google.com/identity/protocols/oauth2/web-server
 """
 from base64 import urlsafe_b64encode
 from dataclasses import dataclass
@@ -53,8 +54,11 @@ def _value(value):
 
 
 def _client(document):
-    _require(isinstance(document, dict) and isinstance(document.get('installed'), dict))
-    installed = document['installed']
+    _require(isinstance(document, dict) and ('installed' in document) != ('web' in document))
+    installed = document.get('web', document.get('installed'))
+    _require(isinstance(installed, dict))
+    if 'web' in document:
+        _require('client_secret' in installed)
     client_id = _value(installed.get('client_id'))
     _require(re.fullmatch(r'[A-Za-z0-9_-]+\.apps\.googleusercontent\.com', client_id))
     fields = {'client_id': client_id}
@@ -107,6 +111,24 @@ def _issue(fields, expected):
                  start + seconds, expected, fields['client_id'])
 
 
+def configured_client(document, redirect_uri):
+    """Require the operator-selected redirect. Never trust discovered provider URLs."""
+    client = _client(document)
+    _require(isinstance(redirect_uri, str))
+    local = re.fullmatch(r'http://127\.0\.0\.1:[1-9][0-9]{0,4}/[a-zA-Z0-9_/-]*', redirect_uri)
+    web = re.fullmatch(r'https://[a-zA-Z0-9.-]+(?::[1-9][0-9]{0,4})?/[a-zA-Z0-9_/-]*', redirect_uri)
+    try:
+        port = urlsplit(redirect_uri).port
+    except ValueError:
+        raise GoogleAuthError('Invalid callback port.') from None
+    if 'web' in document:
+        redirects = document['web'].get('redirect_uris')
+        _require((web or local) and isinstance(redirects, list) and redirect_uri in redirects)
+    else:
+        _require(local and port >= 1024)
+    return client['client_id']
+
+
 def refresh(installed, grant):
     """Refresh only the supplied grant. Retain the returned grant if rotated."""
     client = _client(installed)
@@ -117,16 +139,12 @@ def refresh(installed, grant):
 
 
 class Login:
-    """Single-use login, scoped to one loopback callback and one browser flow."""
+    """Single-use login, scoped to one callback and one browser flow."""
 
     def __init__(self, installed, redirect_uri, *, allow_send=False):
+        _require(type(allow_send) is bool)
+        configured_client(installed, redirect_uri)
         self._client = _client(installed)
-        _require(type(allow_send) is bool and isinstance(redirect_uri, str))
-        _require(re.fullmatch(r'http://127\.0\.0\.1:[1-9][0-9]{0,4}/[a-zA-Z0-9_/-]*', redirect_uri))
-        try:
-            _require(urlsplit(redirect_uri).port >= 1024)
-        except ValueError:
-            raise GoogleAuthError('Invalid loopback port.') from None
         self._uri = redirect_uri
         self._scopes = frozenset((READ, SEND) if allow_send else (READ,))
         self._state = secrets.token_urlsafe(32)
@@ -138,6 +156,10 @@ class Login:
             client_id=self._client['client_id'], redirect_uri=self._uri, response_type='code',
             scope=' '.join(sorted(self._scopes)), state=self._state, access_type='offline',
             prompt='select_account consent', code_challenge=challenge, code_challenge_method='S256'))
+
+    @property
+    def expired(self):
+        return time.monotonic() >= self._until
 
     def exchange(self, callback_url):
         # Consume even a denied or malformed callback. Retries need fresh state.
@@ -157,12 +179,13 @@ class Login:
         _require('state' in args and secrets.compare_digest(
             state.encode(), args['state'][0].encode()))
         _require('error' not in args and 'code' in args)
+        _require(args.get('iss', ['https://accounts.google.com']) == ['https://accounts.google.com'])
         return _issue(dict(self._client, grant_type='authorization_code', redirect_uri=self._uri,
                            code=_value(args['code'][0]), code_verifier=verifier), self._scopes)
 
 
 def begin(installed, redirect_uri, *, allow_send=False):
-    """Start an independent flow. The caller owns the loopback listener."""
+    """Start an independent flow. The caller owns the callback listener."""
     return Login(installed, redirect_uri, allow_send=allow_send)
 
 
@@ -198,6 +221,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 def authorize(installed, *, allow_send=False):
     """Open the system browser and wait for one callback on a private port."""
+    _require(isinstance(installed, dict) and 'installed' in installed)
     with _Listener(('127.0.0.1', 0), _Handler) as listener:
         uri = f'http://127.0.0.1:{listener.server_port}/'
         login = begin(installed, uri, allow_send=allow_send)

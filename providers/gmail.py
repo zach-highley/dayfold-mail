@@ -8,7 +8,7 @@ explicit confirmation for this message. No credential persistence, redirects or 
 import base64
 from contextlib import closing
 from email.message import EmailMessage
-from email.policy import SMTP
+from email.policy import SMTP, default
 from email.utils import formatdate, make_msgid
 from html.parser import HTMLParser
 from http.client import HTTPSConnection
@@ -94,11 +94,43 @@ def _headers(part):
     values = {}
     for item in part.get('headers', []):
         key, value = item['name'].lower(), item['value']
+        if key in ('bcc', 'resent-bcc'):
+            continue
         _check(isinstance(value, str))
         if key in values and key in ('message-id', 'subject', 'references'):
             raise GmailError()
         values.setdefault(key, value)
     return values
+
+
+def reply_fields(pairs):
+    """Offer Reply All only when every visible recipient can be represented."""
+    fields = {'to': [], 'cc': []}
+    seen = set()
+    try:
+        for name, raw in pairs:
+            key = name.lower()
+            if key not in ('to', 'cc', 'from', 'reply-to'):
+                continue
+            if key in seen or not isinstance(raw, str) or not 0 < len(raw) <= 16384:
+                return {}
+            seen.add(key)
+            value = re.sub(r'\r?\n[ \t]+', ' ', raw).replace('\t', ' ').strip()
+            if not value or not _header(value) or value.endswith(','):
+                return {}
+            header = default.header_factory(key, value)
+            addresses = [entry.addr_spec for entry in header.addresses]
+            if header.defects or not addresses or not all(_address(a) for a in addresses):
+                return {}
+            if key in fields:
+                fields[key] = addresses
+            elif len(addresses) != 1:
+                return {}
+        count = len(fields['to']) + len(fields['cc'])
+        return fields if 'from' in seen and 0 < count <= 49 else {}
+    except Exception:
+        # A malformed recipient field must not hide the message itself.
+        return {}
 
 
 def _summary(data):
@@ -161,10 +193,10 @@ class Gmail:
     def profile(self):
         self._verified = False
         result = lookup_profile(self._token)
-        if result['emailAddress'] != self._address:
+        if result['emailAddress'].casefold() != self._address.casefold():
             raise GmailError('Gmail profile mismatch')
         self._verified = True
-        return result
+        return dict(result, emailAddress=self._address)
 
     def _get(self, path, **params):
         if not self._verified:
@@ -221,6 +253,7 @@ class Gmail:
         data = self._full(message_id)
         try:
             result = _summary(data)
+            result.update(reply_fields((h['name'], h['value']) for h in data['payload'].get('headers', [])))
             result['attachments'] = []
             text, html = [], []
             for i, part in enumerate(_parts(data['payload'])):

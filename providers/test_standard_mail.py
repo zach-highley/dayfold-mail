@@ -19,6 +19,9 @@ sample = EmailMessage()
 sample['From'] = 'author@example.test'
 sample['Subject'] = DRAFT['subject']
 sample['Message-ID'] = '<TEST@example.test>'
+sample['To'] = 'TEST <visible@example.test>'
+sample['Cc'] = 'other@example.test'
+sample['Bcc'] = 'hidden@example.test'
 sample.set_content('<script>hidden</script><p>TEST &amp; only</p>', subtype='html')
 sample.add_attachment(b'TEST DATA', maintype='application', subtype='octet-stream', filename='../TEST.bin')
 RAW = sample.as_bytes()
@@ -73,6 +76,9 @@ class TestStandard(unittest.TestCase):
         key = self.client.inbox()['messages'][0]['id']
         msg = self.client.message(key)
         self.assertEqual(msg['text'], 'TEST & only')
+        self.assertEqual(msg['to'], ['visible@example.test'])
+        self.assertEqual(msg['cc'], ['other@example.test'])
+        self.assertNotIn('hidden@', str(msg))
         self.assertEqual(msg['labelIds'], ['INBOX', 'UNREAD', 'STARRED'])
         self.assertEqual(msg['attachments'][0]['filename'], 'TEST.bin')
         self.assertEqual(self.client.attachment(key, '2'), b'TEST DATA')
@@ -82,6 +88,20 @@ class TestStandard(unittest.TestCase):
         self.db.response.return_value = ('UIDVALIDITY', [b'124'])
         with self.assertRaises(StandardMailError):
             self.client.message(key)
+
+    def test_managed_scan_one_search_and_uidvalidity_on_resumption(self):
+        ids = b' '.join(str(i).encode() for i in range(1, 103))
+        self.db.uid.side_effect = lambda cmd, *args: ('OK', [ids]) if cmd == 'SEARCH' else fetch(cmd, *args)
+        with patch('time.monotonic', side_effect=[0, 14, 15]):
+            self.assertEqual(self.client.scan_headers(), 100)
+            self.assertEqual(len(self.client.scan_headers()), 102)
+        self.assertEqual([c.args[0] for c in self.db.uid.call_args_list], ['SEARCH', 'FETCH', 'FETCH'])
+        with patch('time.monotonic', side_effect=[0, 14]):
+            self.assertEqual(self.client.scan_headers(), 100)
+        self.db.response.return_value = ('UIDVALIDITY', [b'124'])
+        with self.assertRaises(StandardMailError):
+            self.client.scan_headers()
+        self.assertIsNone(self.client._scan)
 
     def test_bad_settings_and_confirmation(self):
         for invalid in [dict(smtp_tls='plain'), dict(smtp_port=True), dict(smtp_host='https://example.test')]:

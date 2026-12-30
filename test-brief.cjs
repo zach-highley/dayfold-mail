@@ -34,7 +34,9 @@ const original = JSON.stringify({snapshot, choices});
 assert.deepEqual(summarize(snapshot, choices, now), {
   status: 'fresh', snapshotAgeSec: 100, indexAgeSec: 200, expiresInSec: 86300,
   accounts: 1, total: 9, inbox: 7, focus: 5, other: 2, later: 1, done: 1,
-  pinned: 4, unread: 1, old: 3, routine: 1,
+  pinned: 4, unread: 1, old: 3, routine: 1, flagged: 5,
+  categories: {warm:0,support:0,sponsor:0,finance:0,travel:0,updates:0,personal:0,other:7},
+  categorySources: {rules:7,manual:0,ai:0},
   focusReasons: {returned: 1, pinned: 2, timeSensitive: 0, accountOrService: 0,
     partnership: 0, billing: 0, request: 1, upcoming: 0, alert: 0, unknown: 1}
 });

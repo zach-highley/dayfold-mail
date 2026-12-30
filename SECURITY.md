@@ -1,15 +1,28 @@
 # Security and privacy
 
-Dayfold is designed for one person on a trusted machine. The local server uses `127.0.0.1:8811`. Other local processes may be able to contact it. Keep the port private. Avoid shared hosts, port forwarding and public reverse proxies. A phone needs a separately secured HTTPS deployment.
+Dayfold is a single-user application. Anyone who can use your server can read mail, edit drafts, change connections and initiate sends on connected accounts. Use a trusted computer with disk encryption and a private OS account.
 
-## What to protect
+## Network boundary
 
-- **Credentials.** Enter provider settings in the foreground terminal. Keep the Google Desktop client JSON outside the checkout with access limited to your user. Dayfold keeps OAuth grants and app passwords in process memory. Closing the browser leaves the server running. Stop it with Ctrl+C. To revoke access, use your provider's account controls.
-- **Local state.** Treat `~/.local/state/dayfold-mail` and its backups as private mail data. Drafts can contain message text and addresses. Protect this folder with OS account controls and disk encryption. Exported attachments remain wherever you save them.
-- **Sending.** Leave sending off unless you need it. A Google send grant or SMTP password can authorize real delivery. The confirmation step belongs to the application. Verify the visible sender and all recipients, especially Reply-To. After a timeout or interrupted send, confirm the outcome with your provider before composing another copy.
-- **AI.** Enabling the assistant allows selected preview data to reach the service on `127.0.0.1:11434`. Check who controls that service and how it handles logs and network access. Treat generated text and instructions in mail as untrusted. Open attachments only when you trust their source.
-- **Reports.** The aggregate report can reveal activity levels. If an agent only needs counts, provide the report output and keep it separate from the state directory.
+The included server listens on `127.0.0.1:8811`. Local processes may reach it. The browser origin checks are additional safeguards. They do not authenticate local processes. Keep this port off shared hosts and public networks. Never forward it or put it behind an open reverse proxy.
+
+The Apple apps can connect to a separately administered Dayfold deployment. A remote deployment needs its own device or user authentication and a valid HTTPS certificate. Enforce authorization before serving any resource, including the OAuth callback. Pin the intended public origin in the handler. Do not rely on client-supplied forwarding headers. Never log request bodies, OAuth query strings, attachments or response data. The phone and Mac clients trust the code served by the exact configured origin. Use only servers you control.
+
+## Sensitive data
+
+- **Temporary sign-ins** keep authorization in process memory. Closing a tab leaves the server running. Stop the foreground process with Control+C.
+- **Saved sign-ins** keep refresh tokens or mail passwords in the server's OS credential vault. Account setup can import a dedicated Google client configuration. It is stored on disk at `~/.local/state/dayfold-mail/direct/google-client.json` with owner-only permissions. Protect the original download, the client secret, the OS login and all backups. Dayfold never overwrites an existing client from the setup panel.
+- **Local files** under `~/.local/state/dayfold-mail` include addresses, message metadata, previews, saved drafts, choice history, sync state and submission records. Keep the directory private in either mode. Disconnecting a provider leaves local data and backups. Downloaded attachments remain where you export them. Treat message text, links and files as untrusted.
+- **Reports** from `node brief.cjs` omit message text and addresses. Activity counts and times can still be sensitive. Give agents the narrowest report necessary. Keep credentials, live data and the state folder out of repositories and support requests.
+
+## Mail and AI
+
+The server retrieves mail with your provider credentials. Review the sender, Reply-To destination, all recipients, body and subject before you confirm a send. SMTP and mail passwords can confer broader privileges than the app uses. After an interrupted or uncertain send, check the provider before you compose another copy. Dayfold never automatically resubmits a message.
+
+On compatible Apple devices, Dayfold can use Apple's on-device model with your permission for a particular server. A recent preview can contain confidential information. The app can sync suggested categories and drafts you save to your server. It gives the model no sending tools and has no external AI fallback. Treat generated text as a suggestion. Turn off the beta in **Settings → AI & privacy** to stop future processing on that device.
+
+To revoke access, disconnect the account in Dayfold and remove the grant or app password with the provider. If a device is lost, restrict its server access immediately. [Setup](SETUP.md) describes the supported sign-in modes.
 
 ## Reporting a concern
 
-Use the repository's **Security** tab to report privately if that option is available. Otherwise, ask the maintainers for a private contact channel without posting sensitive details. Include the affected version, platform and a minimal example using fictional TEST data. Omit real messages, addresses, callback URLs, credentials, local databases and unredacted logs.
+Use the repository's **Security** tab to report privately if available. Otherwise, request a private contact channel without posting sensitive details. Include the affected version, platform and a minimal example with fictional TEST data. Omit real messages, addresses, authorization links, credentials, local databases and unredacted logs.

@@ -1,8 +1,9 @@
 'use strict';
-// One local wizard process per server. Only call send() after the user has
+// One provider process per server. Only call send() after the user has
 // confirmed the exact message. An interrupted send has an unknown outcome.
 const {spawn} = require('node:child_process');
 const path = require('node:path');
+const {setTimeout: delay} = require('node:timers/promises');
 
 const MAX_RESPONSE = 128 * 1024 * 1024;
 const ID = /^[0-9a-f]{32}$/;
@@ -11,8 +12,40 @@ function unavailable() {
   return new Error('Mail connection unavailable');
 }
 
-function connector() {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+// Return only the fields intended for the account UI. Provider responses and
+// stored grants never pass through this boundary, including on errors.
+function connectionResult(action, data, settings) {
+  const callback = settings.origin + '/oauth/google/callback';
+  if (action === 'connections') {
+    if (!Array.isArray(data?.accounts) || data.redirectUri !== callback ||
+        !['missing', 'invalid', 'ready'].includes(data.googleStatus) ||
+        !['web', 'desktop'].includes(data.clientType)) throw unavailable();
+    const accounts = data.accounts.map(({id, address, provider, connected, status, allowSend}) => {
+      if (!ID.test(id) || typeof address !== 'string' || !['IMAP', 'Google', 'iCloud'].includes(provider) ||
+          !['pending', 'locked', 'saved', 'connected', 'reconnect'].includes(status)) throw unavailable();
+      return {id, address, provider, status, connected: connected === true, allowSend: allowSend === true};
+    });
+    return {accounts, redirectUri: callback, googleStatus: data.googleStatus, clientType: data.clientType,
+      imapReady: data.imapReady === true, vaultReady: data.vaultReady === true, googleReady: data.googleReady === true};
+  }
+  if (action === 'google') {
+    let url;
+    try { url = new URL(data.url) } catch { throw unavailable() }
+    const allowed = ['client_id', 'redirect_uri', 'response_type', 'scope', 'state', 'access_type',
+      'prompt', 'code_challenge', 'code_challenge_method'];
+    if (url.origin + url.pathname !== 'https://accounts.google.com/o/oauth2/v2/auth' ||
+        url.username || url.password || url.hash || url.searchParams.size !== allowed.length ||
+        !allowed.every(key => url.searchParams.get(key)) || url.searchParams.get('redirect_uri') !== callback ||
+        url.searchParams.get('code_challenge_method') !== 'S256') throw unavailable();
+    return {url: url.href};
+  }
+  if (['disconnect', 'cancel'].includes(action) && data === true) return true;
+  if (['icloud', 'imap', 'callback'].includes(action) && ID.test(data?.id)) return {id:data.id};
+  throw unavailable();
+}
+
+function connector(options) {
+  if (!options && (!process.stdin.isTTY || !process.stdout.isTTY)) {
     throw new Error('Start Dayfold in a foreground terminal to connect accounts');
   }
   const env = {};
@@ -23,20 +56,45 @@ function connector() {
     'XAUTHORITY']) {
     if (process.env[key]) env[key] = process.env[key];
   }
-  const child = spawn('python3', ['-I', '-B', path.join(__dirname, 'connect.py')], {
-    cwd: __dirname, env, stdio: ['pipe', 'pipe', 'ignore']
-  });
-  return bridge(child);
+  const args = ['-I', '-B', path.join(__dirname, 'connect.py')];
+  if (options) args.push('--managed');
+  const python = options && process.platform === 'linux' ? '/usr/bin/python3' : 'python3';
+  const launch = () => spawn(python, args, {cwd: __dirname, env, stdio: ['pipe', 'pipe', 'ignore']});
+  return options ? managed(launch, structuredClone(options)) : bridge(launch());
 }
 
-function bridge(child, {timeout, limit = MAX_RESPONSE} = {}) {
+// A broken worker rejects its entire queue. Only a NEW operation may start
+// another worker. Reads and sends always need a successful sync in that worker.
+function managed(launch, settings) {
+  let link, closed = false;
+  const api = {
+    close() { closed = true; link?.close(); },
+    progress: () => link?.progress() ?? null
+  };
+  for (const action of ['sync','connections','google','cancel','callback','icloud','imap','disconnect','read','send']) {
+    api[action] = async (...args) => {
+      if (closed) throw unavailable();
+      if (!link) {
+        if (['callback','read','send'].includes(action)) throw unavailable();
+        link = bridge(launch(), {settings, onClose() { link = undefined; }});
+      }
+      return link[action](...args);
+    };
+  }
+  return api;
+}
+
+function bridge(child, {timeout, limit = MAX_RESPONSE, settings, onClose} = {}) {
   let closed = false, pending, chunks = [], bytes = 0;
   let accounts = new Map(), senders = new Set();
   let queue = Promise.resolve();
+  let progress = null, generation = 0;
+  const stop = new AbortController();
 
   function close() {
     if (closed) return;
     closed = true;
+    stop.abort();
     process.removeListener('exit', close);
     chunks = [];
     accounts.clear();
@@ -49,7 +107,8 @@ function bridge(child, {timeout, limit = MAX_RESPONSE} = {}) {
     child.stdin.destroy();
     child.stdout.destroy();
     // Python unwinds the hidden terminal prompt and restores echo on SIGINT.
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGINT');
+    if (child.exitCode === null && child.signalCode === null) child.kill(settings ? 'SIGTERM' : 'SIGINT');
+    onClose?.();
   }
   process.once('exit', close);
   child.on('error', close);
@@ -81,10 +140,16 @@ function bridge(child, {timeout, limit = MAX_RESPONSE} = {}) {
     else current.reject(unavailable());
   });
 
+  if (settings) {
+    const {root, origin, allowed} = settings;
+    const pins = allowed?.map(({id, provider, address}) => ({id, provider, address}));
+    child.stdin.write(JSON.stringify({action: 'configure', settings: {root, origin, allowed: pins}}) + '\n');
+  }
+
   function request(payload) {
     if (closed) return Promise.reject(unavailable());
     return new Promise((resolve, reject) => {
-      const duration = timeout ?? (payload.action === 'sync' ? 30 * 60_000 : 120_000);
+      const duration = timeout ?? (payload.action === 'sync' ? (settings ? 240_000 : 30 * 60_000) : 120_000);
       pending = {resolve, reject, timer: setTimeout(close, duration)};
       try {
         child.stdin.write(JSON.stringify(payload) + '\n');
@@ -103,11 +168,20 @@ function bridge(child, {timeout, limit = MAX_RESPONSE} = {}) {
     return next;
   }
 
-  function sync() {
+  function step(epoch) {
     return serialize(async () => {
-      accounts.clear();
-      senders.clear();
+      if (epoch !== generation) throw unavailable();
+      if (!settings) {
+        accounts.clear();
+        senders.clear();
+      }
       const snapshot = await request({action: 'sync'});
+      if (settings && snapshot?.pending === true) {
+        const {scanned, waitMs} = snapshot;
+        if (!Number.isSafeInteger(scanned) || scanned < 0 ||
+            !Number.isInteger(waitMs) || waitMs < 0 || waitMs > 61_000) throw unavailable();
+        return {pending: true, scanned, waitMs};
+      }
       if (!Array.isArray(snapshot?.accounts) || !snapshot.accounts.length ||
           !Array.isArray(snapshot.senders) || !Array.isArray(snapshot.items)) throw unavailable();
       const next = new Map();
@@ -122,6 +196,26 @@ function bridge(child, {timeout, limit = MAX_RESPONSE} = {}) {
     });
   }
 
+  async function sync() {
+    const epoch = generation;
+    if (!settings) return step(epoch);
+    if (progress) throw unavailable();
+    const deadline = Date.now() + 30 * 60_000;
+    progress = {scanned: 0, waiting: false};
+    try {
+      while (Date.now() < deadline) {
+        const value = await step(epoch);
+        if (!value.pending) return value;
+        progress = {scanned: value.scanned, waiting: value.waitMs > 0};
+        // Do not hold the JSON pipe across quota waits. A soft deadline
+        // preserves the in-memory scan for the next explicit refresh.
+        await delay(Math.max(10, value.waitMs), undefined, {signal: stop.signal})
+          .catch(() => { throw unavailable(); });
+      }
+      throw unavailable();
+    } finally { progress = null; }
+  }
+
   function read(account, item, part = '') {
     const id = account?.id, address = account?.address, mid = item?.id, owner = item?.account;
     return serialize(async () => {
@@ -132,19 +226,47 @@ function bridge(child, {timeout, limit = MAX_RESPONSE} = {}) {
     });
   }
 
-  async function send(message) {
+  async function send(message, expectedAccountId) {
     // Freeze the caller's intent before queueing. Never retry a provider send.
     const copy = structuredClone(message);
+    const epoch = generation;
     return serialize(async () => {
       const matches = [...accounts.values()].filter(a => a.address === copy?.from);
-      if (matches.length !== 1 || !senders.has(matches[0].id)) throw unavailable();
+      if (epoch !== generation || matches.length !== 1 || !senders.has(matches[0].id) ||
+          (expectedAccountId !== undefined && expectedAccountId !== matches[0].id)) throw unavailable();
       const accepted = await request({action: 'send', account: matches[0], message: copy, confirmed: true});
       if (accepted !== true) throw unavailable();
       return true;
     });
   }
 
-  return {sync, read, send, close};
+  const result = {sync, read, send, close};
+  if (!settings) return result;
+  function manage(payload) {
+    return serialize(async () => {
+      if (payload.action === 'imap' && (settings.allowed != null ||
+          !/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(settings.origin))) throw unavailable();
+      const value = connectionResult(payload.action, await request(payload), settings);
+      if (['disconnect', 'icloud', 'imap', 'callback'].includes(payload.action)) {
+        generation++;
+        const id = payload.action === 'disconnect' ? payload.id : value.id;
+        accounts.delete(id);
+        senders.delete(id);
+      }
+      return value;
+    });
+  }
+  return Object.assign(result, {
+    progress: () => progress && {...progress},
+    cancel: peer => manage({action: 'cancel', peer}),
+    connections: () => manage({action: 'connections'}),
+    google: ({address, allowSend = false}, peer) => manage({action: 'google', address, allowSend, peer}),
+    callback: (callbackUrl, peer) => manage({action: 'callback', callbackUrl, peer}),
+    icloud: ({address, password, allowSend = false}) => manage({action: 'icloud', address, password, allowSend}),
+    imap: ({address, password, allowSend = false, imapHost, imapUser, smtpHost, smtpPort, smtpUser}) =>
+      manage({action: 'imap', address, password, allowSend, imapHost, imapUser, smtpHost, smtpPort, smtpUser}),
+    disconnect: ({id}) => manage({action: 'disconnect', id})
+  });
 }
 
-module.exports = {connector, bridge};
+module.exports = {connector, bridge, managed};

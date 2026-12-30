@@ -1,0 +1,34 @@
+.connectionPanel .identity {display:block;overflow-wrap:anywhere}
+.connectionPanel .identity b {font-weight:520}
+.connectionPanel .external {text-decoration:none; color:var(--blue);font-weight:550}
+.connectionPanel .external svg:last-child {transform:none}
+.connectionPanel .pref-row code {font-size:.82rem;word-break:break-all;user-select:all;line-height:1.5}
+.connectionPanel .form-field {display:flex;flex-wrap:wrap}
+.connectionPanel .form-field input,.connectionPanel select {
+ min-width:0;max-width:100%;font:inherit;text-align:right;background:transparent;
+ padding:.45em .3em;border:0;border-radius:5px;color:var(--text)
+}
+.connectionPanel input:not([type=checkbox]) {flex:1 0 10rem;width:100%}
+.connectionPanel input[type=file] {text-align:left;overflow:hidden;font-size:.86rem}
+.connectionPanel input:read-only {color:var(--sub)}
+.connectionPanel input:focus-visible,.connectionPanel select:focus-visible {
+ outline:2px solid var(--blue);outline-offset:2px
+}
+.connectionPanel #accountSubmit {justify-content:center;min-height:2.75rem;font-weight:550}
+.connectionPanel :is(.pref-group,form)+.pref-group {margin-top:1rem}
+.connectionPanel :is(.pref-caption,.pref-group)+.pref-heading {margin-top:1.5rem}
+.connectionPanel [data-action=back] {
+ width:auto;margin:-.35rem 0 .9rem;padding:.35rem .2rem;justify-content:start;gap:.25rem;
+ color:var(--blue);font-weight:520;min-height:2.25rem
+}
+.connectionPanel [data-action=back] svg {width:1rem}
+.connectionPanel :is([data-action=disconnect],[data-action=remove]) {color:light-dark(#b62422,#ff8880)}
+.connectionPanel fieldset {border:0;padding:0;margin:1rem 0}
+.connectionPanel fieldset legend {font-weight:550;margin-bottom:.5rem}
+.connectionPanel #accountFeedback:empty {display:none}
+.connectionPanel #accountFeedback {font-weight:520;color:var(--text);padding-block:.6rem}
+.connectionPanel #accountFeedback:not(:empty) {border-left:2px solid var(--blue);padding-inline:.75rem}
+@media(max-width:680px){
+ .connectionPanel .form-field {display:grid;grid-template-columns:minmax(0,1fr);gap:.25rem}
+ .connectionPanel .form-field input,.connectionPanel select {text-align:left;padding:.5em 0;font-size:max(16px,1rem)}
+}

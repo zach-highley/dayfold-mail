@@ -70,6 +70,32 @@ class GmailTests(unittest.TestCase):
             self.assertIsNone(body)
             self.assertEqual(headers['Authorization'], 'Bearer ' + TOKEN)
 
+    def test_address_case_keeps_configured_account_spelling(self):
+        self.respond(dict(PROFILE, emailAddress=ADDRESS.upper()))
+        self.assertEqual(self.client.profile()['emailAddress'], ADDRESS)
+
+    def test_visible_reply_all_only(self):
+        data = message()
+        data['payload']['headers'].extend([
+            {'name': 'To', 'value': '"TEST, Person" <one@example.test>,\r\n two@example.test'},
+            {'name': 'cc', 'value': 'three@example.test'},
+            {'name': 'Bcc', 'value': 'hidden@example.test'}])
+        self.respond(PROFILE, data)
+        result = self.client.message('a1')
+        self.assertEqual(result['to'], ['one@example.test', 'two@example.test'])
+        self.assertEqual(result['cc'], ['three@example.test'])
+        self.assertNotIn('hidden@', json.dumps(result))
+
+    def test_reply_all_unavailable_on_ambiguous_or_truncated_fields(self):
+        start = [('From', 'one@example.test'), ('To', 'two@example.test')]
+        for key, value in [
+                ('To', 'duplicate@example.test'), ('Reply-To', 'a@example.test, b@example.test'),
+                ('Cc', 'ok@example.test, bad'), ('Cc', 'truncated@example.test,'),
+                ('Cc', 'a@example.test\r\nBcc: hidden@example.test'),
+                ('Cc', 'TEST <three@example.test'),
+                ('Cc', ','.join(f'user{i}@example.test' for i in range(49)))]:
+            self.assertEqual(gmail.reply_fields(start + [(key, value)]), {})
+
     def test_no_access_on_wrong_account(self):
         wrong = dict(PROFILE, emailAddress='different@example.test')
         self.respond(wrong, wrong)

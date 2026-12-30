@@ -1,9 +1,23 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const icons={
+ calendar:'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 17h2',
+ draft:'M6 2h8l5 5v15H6z M14 2v6h5 M9 12h6 M9 16h4',
+ command:'M9 9h6v6H9zM9 9H6a3 3 0 1 1 3-3v3m6 0V6a3 3 0 1 1 3 3h-3m0 6h3a3 3 0 1 1-3 3v-3m-6 0v3a3 3 0 1 1-3-3z',
+ more:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12h.2m3.7 0h.2m3.7 0h.2',
+ warm:'M12 21C9 18 2 13 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 5-7 10-10 13Z',
+ support:'M3 14v-3a9 9 0 0 1 18 0v5q0 5-7 5h-3M3 11h4v7H5q-2 0-2-2zm18 0h-4v7h2',
+ sponsor:'M4 9h5l11-5v15L9 14H4q-3 0-3-2.5T4 9ZM7 14l2 7h4l-2-6M9 9v5',
+ finance:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM2 10h20M6 15h4',
+ travel:'M11 4q1-4 2 0l1 5 8 5v2l-8-2-1 5 3 2v1l-4-1-4 1v-1l3-2-1-5-8 2v-2l8-5Z',
+ updates:'M5 5h16v14q0 2-2 2H5q-2 0-2-2V9h3v10q0 2-1 2M10 9h7m-7 4h7m-7 4h4',
+ personal:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21q0-7 8-7t8 7Z',
+ other:'M3 6h7l2 2h9v12H3zM3 11h18',
  edit:'M14 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-9 M9 12 19 2l3 3-10 10-4 1Z',
  settings:'M3 7h5m5 0h8M3 17h9m5 0h4M13 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
- reply:'M10 6 3 12l7 6v-4q8-1 11 5-1-11-11-10Z',
+ reply:'M10 4 2 11l8 7v-4.5c5.5 0 9 2 12 6C21.8 12 18.2 8 10 8.5Z',
+ replyAll:'M9 4 1 11l8 7 M15 4l-8 7 8 7v-4.5c3.5 0 6 2 8 6C22.8 12 21 8 15 8.5Z',
+ link:'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
  forward:'M14 6l7 6-7 6v-4q-8-1-11 5Q4 8 14 9Z',
  inbox:'M3 13 6 5h12l3 8v6H3z M3 13h5l2 3h4l2-3h5',
  star:'M12 3l2.8 6 6.6.7-4.9 4.6 1.4 6.4-5.9-3.3-5.9 3.3 1.4-6.4L2.6 9.7 9.2 9Z',
@@ -15,11 +29,12 @@ const icons={
  keyboard:'M2 5h20v14H2z M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8',
  open:'M14 4h6v6M20 4 9 15 M10 5H4v15h15v-6',
  refresh:'M20 10a8 8 0 0 0-14-3L3 10m0-5v5h5 M4 14a8 8 0 0 0 14 3l3-3m0 5v-5h-5',
+ attention:'M12 8v5m0 3h.01M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0',
  priority:'M12 3 9 9l-6 3 6 3 3 6 3-6 6-3-6-3z',
- old:'M3 4h18v4H3zM5 8v12h14V8m-9 4h4',
- flag:'M5 21V4h13l-3 4 3 4H5'
+ old:'M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l3 2',
+ flag:'M5 21V4q4-2 8 0t7 0v11q-3 2-7 0t-8 0'
 };
-const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>';
+const icon=k=>'<svg '+(k==='left'?'class="chevron" ':'')+'viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>';
 document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)));
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mobile=()=>matchMedia('(max-width:740px)').matches;
@@ -31,15 +46,16 @@ const full=t=>fmt(t,{dateStyle:'medium',timeStyle:'short'});
 const focus=r=>due(r)||pinned(r)||(r.priority&&r.time>now()-7*86400);
 const due=r=>r.later>0&&r.later<=now();
 const pinned=r=>r.star||r.flagged;
-const views={inbox:'All Inboxes',star:'Pinned',clock:'Later',check:'Done',old:'30 days +'};
+const views={inbox:'All Inboxes',star:'Flagged',old:'30+ Days',clock:'Later',check:'Done'};
 const reasons={C:'Time-sensitive',S:'Account or service',P:'Partnership',B:'Billing',A:'Request',D:'Upcoming',attention:'Alert'};
 let data,all=[],rows=[],selected='',view='inbox',tab='All',onlyUnread=false,busy=false,loading=false,limit=65,failed=false;
 let undoTimer,lastVersion='';
 function match(r,k){
  if(k==='clock')return r.later>now();
  if(k==='check')return r.done;
- if(k==='star')return pinned(r)&&!r.done;
+ if(k==='star')return pinned(r);
  if(r.done||r.later>now())return false;
+ if(k.startsWith('cat-'))return categoryFor(r)===k.slice(4);
  if(k==='old')return r.old;
  if(k==='inbox')return true;
  return r.account===k;
@@ -47,89 +63,105 @@ function match(r,k){
 function name(r){return r.name||r.sender.split('@')[0]||'Unknown sender'}
 function avatar(r){
  const v=name(r),initials=v.split(/[ ._-]+/).slice(0,2).map(p=>[...p][0]||'').join('').toUpperCase();
- return '<span class="avatar c'+(v.charCodeAt(0)%7)+'">'+esc(initials)+'</span>'
+ return '<span aria-hidden="true" class="avatar c'+(v.charCodeAt(0)%7)+'">'+esc(initials)+'</span>'
 }
 function count(arr){return arr.length.toLocaleString()}
 function navigation(){
- const nav=(key,title,mark)=>'<button title="'+esc(title)+'" class="'+(view===key?'active':'')+
-  '" data-view="'+key+'">'+mark+'<span class="clip">'+esc(title)+'</span><span class="num">'+count(all.filter(r=>match(r,key)))+'</span></button>';
- $('views').innerHTML=Object.entries(views).map(([k,v])=>nav(k,v,icon(k))).join('');
+ const nav=(key,title,mark)=>{
+  const active=view===key&&!$('search').value.trim();
+  const unread=key==='inbox'||data.accounts.some(a=>a.id===key);
+  const total=all.filter(r=>(!unread||r.unread)&&match(r,key)).length;
+  const label=title+', '+total.toLocaleString()+(unread?' unread':' messages');
+  return '<button title="'+esc(label)+'" aria-label="'+esc(label)+'" '+(active?'class="active" aria-current="page" ':'')+
+   'data-view="'+esc(key)+'">'+mark+'<span class="clip">'+esc(title)+'</span>'+
+   (total?'<span class="num">'+total.toLocaleString()+'</span>':'')+'</button>';
+ };
+ const box=k=>nav(k,views[k],icon(k==='star'?'flag':k));
+ $('views').innerHTML=['inbox','star','old'].map(box).join('');
+ $('secondary').innerHTML=['clock','check'].map(box).join('');
+ $('filters').innerHTML=Object.entries(categories).map(([k,title])=>nav('cat-'+k,title,icon(k))).join('');
  $('accounts').innerHTML=data.accounts.map((a,i)=>nav(a.id,a.address,'<span class="dot c'+i+'"></span>')).join('');
+ $('accountCount').textContent=data.accounts.length;
 }
 function updateStatus(){
  if(!data)return;
- const age=Math.floor((now()-data.at)/60);
+ const age=Math.max(0,Math.floor((now()-data.at)/60));
  const stale=failed||age>=6||now()-data.indexTime>3600;
  $('warning').hidden=!stale;
  $('warning').textContent='Saved view · Snapshot '+full(data.at)+' · Source '+full(data.indexTime);
- $('sync').innerHTML=icon('refresh')+(age<1?'Synced just now':'Synced '+(age<60?age+'m':Math.floor(age/60)+'h')+' ago');
+ $('sync').innerHTML=icon('refresh')+(stale?'Saved view · Retry':age<1?'Synced just now':'Synced '+(age<60?age+'m':Math.floor(age/60)+'h')+' ago');
  $('sync').title='Last snapshot '+full(data.at)+'. Refresh view';
 }
 function render(reset=false){
  if(!data)return;
+ const priorIndex=rows.findIndex(r=>r.id===selected);
+ const priorView=document.activeElement?.dataset?.view;
  navigation(); updateStatus();
+ if(priorView)document.querySelector('[data-view="'+CSS.escape(priorView)+'"]')?.focus({preventScroll:true});
  const query=$('search').value.toLowerCase().trim();
- const matches=compileQuery(query,{pinned,focus,due,inbox:r=>match(r,'inbox'),later:r=>match(r,'clock'),
+ const matches=compileQuery(query,{flagged:pinned,focus,due,inbox:r=>match(r,'inbox'),later:r=>match(r,'clock'),
   address:r=>data.accounts.find(a=>a.id===r.account).address});
  const base=all.filter(r=>(query?matches(r):match(r,view))&&(!onlyUnread||r.unread));
- const split=!query&&(view==='inbox'||view==='old'||!views[view]);
- const filters={'All':()=>true,'Focus':focus,'Other':r=>!focus(r)};
- if(view==='old'){delete filters.Focus;delete filters.Other;filters['Routine only']=r=>r.routine}
- const current=split&&filters[tab]?tab:'All';
- rows=base.filter(filters[current]);
+ const routine=view==='old'&&!query;
+ rows=routine&&tab==='Routine only'?base.filter(r=>r.routine):base;
  if(view==='clock'&&!query)rows.sort((a,b)=>a.later-b.later);
  else if(!query)rows.sort((a,b)=>+due(b)-+due(a)||b.time-a.time);
- $('tabs').innerHTML=split?Object.keys(filters).map(k=>'<button data-tab="'+k+'" class="'+(k===current?'active':'')+'">'+k+
-  (k==='All'?'':' · '+count(base.filter(filters[k])))+'</button>').join(''):'';
- document.querySelector('h1').textContent=query?'Search':views[view]||data.accounts.find(a=>a.id===view)?.address||'Inbox';
- $('count').textContent=count(rows);
+ $('tabs').innerHTML=(routine?'<button data-tab="Routine only" aria-pressed="'+(tab==='Routine only')+'">Routine only</button>':'')+
+  (onlyUnread?'<button data-tab="Unread" aria-pressed="true">Unread '+icon('close')+'</button>':'');
+ const title=query?'Search results':views[view]||categories[view.slice(4)]||data.accounts.find(a=>a.id===view)?.address||'Inbox';
+ document.querySelector('h1').textContent=title;
+ $('back').title='Back to '+title;
+ const badge=view==='inbox'&&!query;
+ $('count').textContent=badge?count(rows.filter(r=>r.unread))+' unread':count(rows);
+ $('count').title=count(rows)+' messages';
  $('unread').setAttribute('aria-pressed',onlyUnread);
  if(reset){limit=65;$('rows').scrollTop=0;selected=''}
  if(!rows.some(r=>r.id===selected)){
-  selected=rows[0]?.id||'';document.body.classList.remove('reading');
+  selected=rows[reset||priorIndex<0?0:Math.min(priorIndex,rows.length-1)]?.id||'';document.body.classList.remove('reading');
  }
  drawList();read();
 }
 function drawList(){
- const list=$('rows'),top=list.scrollTop;
+ const list=$('rows'),top=list.scrollTop,focused=list.contains(document.activeElement);
  let html='',last='';
  for(const r of rows.slice(0,limit)){
   const group=due(r)?'Returned':view==='clock'?'Scheduled':today(r.time)?'Today':fmt(r.time,{month:'long',year:'numeric'});
   if(group!==last){html+='<div class="group">'+esc(group)+'</div>';last=group}
-  const n=data.accounts.findIndex(a=>a.id===r.account);
-  html+='<button class="row'+(r.unread?' unread':'')+(selected===r.id?' selected':'')+'" data-id="'+r.id+'">'+avatar(r)+
+  const category=categoryFor(r);
+  html+='<button class="row'+(r.unread?' unread':'')+(selected===r.id?' selected':'')+'" tabindex="'+(selected===r.id?0:-1)+'" data-id="'+r.id+'">'+(r.unread?'<span class="sr-only">Unread</span>':'')+avatar(r)+
    '<span class="summary"><span class="line"><span class="from">'+esc(name(r))+'</span>'+
-   (pinned(r)?'<span class="pinned">'+icon('star')+'</span>':'')+
-   (r.priority?'<span class="priority">'+icon('priority')+'</span>':'')+
+   (pinned(r)?'<span class="pinned" aria-label="Flagged">'+icon('flag')+'</span>':
+    focus(r)?'<span class="attention" title="'+esc(explain(r))+'" aria-label="Needs attention">'+icon('attention')+'</span>':'')+
    '<span class="time">'+esc(when(view==='clock'?r.later:r.time))+'</span></span>'+
-   '<span class="subj">'+esc(r.subject||'(No subject)')+'</span><span class="snippet">'+esc(r.snippet||r.sender)+'</span>'+
-   '<span class="source-line"><span class="dot c'+n+'"></span><span class="clip">'+esc(data.accounts[n].address)+'</span>'+
-   (due(r)?' · Returned':r.priority?' · '+esc(reasons[r.reason]||'Alert'):'')+'</span></span></button>';
+   '<span class="subj">'+esc(r.subject||'(No subject)')+'</span><span class="snippet">'+esc(compactSnippet(r.snippet||r.sender))+'</span>'+
+   '<span class="source-line">'+(due(r)?'Returned':r.done?'Done':r.later?'Later':esc(categories[category]))+'</span></span></button>';
  }
  if(!rows.length)html='<div class="empty">'+icon('inbox')+(view==='old'&&tab==='Routine only'?'No messages qualify for cleanup.':'No messages in this view.')+'</div>';
  list.innerHTML=html;list.scrollTop=top;
+ if(focused)list.querySelector('.selected')?.focus({preventScroll:true});
 }
 function current(){return rows.find(r=>r.id===selected)}
 function read(){
  if(!data)return;
  const r=current(),i=rows.indexOf(r);
  $('prev').disabled=i<1;$('next').disabled=i<0||i===rows.length-1;
- for(const k of ['star','later','done'])$(k).disabled=!r;
- if(!r){message=null;$('reader').innerHTML='<div class="empty">'+icon('inbox')+'Select a message to preview it here.</div>';return}
- $('star').setAttribute('aria-pressed',!!r.star);
- $('star').disabled=!!r.flagged;
- $('star').title=r.flagged?'Flagged in your mail provider':r.star?'Unpin (F)':'Pin (F)';
- $('later').innerHTML=icon('clock')+(r.later&&!due(r)?'Return':'Later');
- $('done').innerHTML=icon('check')+(r.done?'Restore':'Done');
- const n=data.accounts.findIndex(a=>a.id===r.account);
- const status=r.done?'Done':r.later?(due(r)?'Back in Inbox':'Later · '+full(r.later)):r.priority?(reasons[r.reason]||'Alert'):r.flagged?'Flagged in Mail':r.important?'Gmail Important':'';
- $('reader').innerHTML='<div class="body"><div class="eyebrow"><span class="dot c'+n+'"></span>'+esc(data.accounts[n].address)+
-  (status?'<span class="label">'+esc(status)+'</span>':'')+'</div><h2>'+esc(r.subject||'(No subject)')+'</h2>'+
-  '<div class="person">'+avatar(r)+'<div class="clip"><b>'+esc(name(r))+'</b><div class="meta clip">'+esc(r.sender)+'</div>'+
-  '<div class="meta">'+esc(full(r.time))+'</div></div></div><p class="preview">'+esc(r.snippet||'Preview unavailable.')+'</p>'+
-  '<div id="files"></div><div id="messageState" class="hint"></div>'+
-  '<div class="actions"><button id="reply">'+icon('reply')+'Reply</button><button id="forward">'+icon('forward')+'Forward</button><button id="suggest" hidden>Suggest reply</button></div>'+
-  '<div id="why"></div></div>';
+ for(const k of ['star','more','reply','replyAll','forward'])$(k).disabled=!r;
+ if(!r){message=null;$('star').setAttribute('aria-pressed',false);$('reader').innerHTML='<div class="empty">'+icon('inbox')+'No message selected</div>';return}
+ $('star').setAttribute('aria-pressed',pinned(r));
+ $('star').title=r.flagged?'Flagged in your mailbox':r.star?'Remove flag (F)':'Flag (F)';
+ $('star').setAttribute('aria-label',$('star').title);
+ const n=data.accounts.findIndex(a=>a.id===r.account),category=categoryFor(r);
+ const state=r.done?'Done':r.later?(due(r)?'Returned':'Later · '+full(r.later)):'';
+ $('reader').innerHTML='<div class="body"><div class="person">'+avatar(r)+
+  '<div class="person-info"><div class="line"><b class="clip">'+esc(name(r))+'</b><span class="time">'+esc(full(r.time))+'</span></div>'+
+  '<div class="meta clip">'+esc(r.sender)+'</div><button id="details" aria-label="Show message details"><span class="clip">To '+esc(data.accounts[n].address)+'</span>'+icon('left')+'</button></div></div>'+
+  '<h2>'+esc(r.subject||'(No subject)')+'</h2><div class="eyebrow">'+
+  '<button id="category" data-cat="'+category+'" aria-label="Change category, '+esc(categories[category])+'">'+icon(category)+
+  esc(categories[category])+icon('down')+'</button>'+(state?'<span class="label">'+esc(state)+'</span>':'')+
+  '<button id="suggest" hidden>Suggest reply</button></div>'+
+  '<p class="preview" dir="auto"></p>'+
+  '<div id="files"></div><div id="messageState" class="hint"></div><div id="why"></div></div>';
+ $('category').onclick=()=>categorize(r);
  wireMessage(r);
  $('reader').scrollTop=0;
 }
@@ -141,15 +173,24 @@ function notice(text,undo){
 function select(id,reveal){
  selected=id;const i=rows.findIndex(r=>r.id===id);
  if(i>=limit){limit=i+50;drawList()}
- document.querySelector('.selected')?.classList.remove('selected');
+ const prior=document.querySelector('.row.selected');
+ if(prior){prior.classList.remove('selected');prior.tabIndex=-1}
  const b=document.querySelector('[data-id="'+id+'"]');b?.classList.add('selected');
+ if(b)b.tabIndex=0;
  if(reveal)b?.scrollIntoView({block:'nearest'});
+ if(reveal&&!mobile()&&(!prior||prior===document.activeElement||document.activeElement===document.body))b?.focus({preventScroll:true});
  document.body.classList.add('reading');read();
 }
 function step(n){const r=rows[rows.indexOf(current())+n];if(r)select(r.id,true)}
-function reset(k){view=k;tab='All';$('search').value='';onlyUnread=false;document.body.className='';render(true)}
+function reset(k){
+ if(k==='clock'||k==='check')$('moreViews').open=true;
+ if(data?.accounts.some(a=>a.id===k))$('accountList').open=true;
+ view=k;tab='All';$('search').value='';onlyUnread=false;document.body.className='';render(true)}
 async function change(r,patch,msg,undo=true){
  if(!r||busy)return;
+ const latest=all.find(item=>item.id===r.id);
+ if(!latest||latest.rev!==r.rev)return notice('Message changed. Check the latest version.');
+ r=latest;
  if(loading){notice('Syncing. Try again in a moment.');return}
  const before={star:r.star,done:r.done,later:r.later};
  const update={...before,...patch};
@@ -159,18 +200,18 @@ async function change(r,patch,msg,undo=true){
     body:JSON.stringify({id:r.id,rev:r.rev,...update})});
   if(!res.ok)throw Error(res.status);
   const i=rows.indexOf(r);Object.assign(r,update,{rev:r.rev+1});
-  if(!match(r,view)&&!$('search').value){selected=rows[i+1]?.id||rows[i-1]?.id||'';document.body.classList.remove('reading')}
+  if(selected===r.id&&!match(r,view)&&!$('search').value){selected=rows[i+1]?.id||rows[i-1]?.id||'';document.body.classList.remove('reading')}
   render();const rev=r.rev;
   notice(msg,undo?()=>{const target=all.find(x=>x.id===r.id);if(target?.rev===rev)change(target,before,'Undone',false);else notice('Changed on another device')}:null)
  }catch(e){notice(e.message==='409'?'Changed elsewhere. Refreshing…':'Couldn’t save. Check sync.');lastVersion=''}
- finally{busy=false}
+ finally{busy=false;if(!lastVersion)load(true)}
 }
 function modal(title,body){
- const d=$('dialog');if(d.open)d.close();d.onclick=null;d.oncancel=null;d.className='';d.innerHTML='<h2>'+title+'</h2>'+body+'<button id="dismiss">Close</button>';d.showModal();
+ const d=$('dialog');if(d.open)d.close();d.onclick=null;d.oncancel=null;d.removeAttribute('aria-label');d.className='';d.innerHTML='<h2>'+title+'</h2>'+body+'<button id="dismiss">Close</button>';d.showModal();
  $('dismiss').onclick=()=>d.close();return d
 }
-function snooze(){
- const r=current();if(!r)return;
+function snooze(r=current()){
+ if(!r)return;
  if(r.later&&!due(r))return change(r,{later:0,done:false},'Returned to Inbox');
  const t=new Date(), next=new Date(t);next.setDate(t.getDate()+1);next.setHours(9,0,0,0);
  const mon=new Date(next);mon.setDate(mon.getDate()+(8-mon.getDay())%7);
@@ -178,14 +219,40 @@ function snooze(){
  const d=modal('Return to Inbox',times.map(([l,v],i)=>'<button data-when="'+i+'">'+l+'<span class="meta">'+esc(full(+v/1000))+'</span></button>').join(''));
  d.onclick=e=>{const b=e.target.closest('[data-when]');if(b){d.close();change(r,{later:Math.floor(+times[b.dataset.when][1]/1000),done:false},'Moved to Later')}}
 }
-function pin(){const r=current();if(r&&!r.flagged)change(r,{star:!r.star},r.star?'Unpinned':'Pinned')}
-function done(){const r=current();if(r)change(r,{done:!r.done,later:0},r.done?'Restored':'Done in this app')}
+function pin(){
+ const r=current();if(!r)return;
+ if(r.flagged)return notice('Flagged in your mailbox. Remove the flag there.');
+ change(r,{star:!r.star},r.star?'Flag removed':'Flagged in Dayfold');
+}
+function done(r=current()){if(r)change(r,{done:!r.done,later:0},r.done?'Restored':'Done in this app')}
+function clearInbox(setup=false){
+ message=null;data=null;all=[];rows=[];selected='';lastVersion='';failed=true;
+ document.body.classList.remove('reading');
+ const main=document.querySelector('main');
+ main.classList.toggle('setup',setup);
+ $('toast').hidden=true;
+ for(const id of ['views','secondary','filters','accounts','reader','tabs','count','accountCount'])$(id).replaceChildren();
+ for(const key of ['reply','replyAll','forward','prev','next','more','star','compose','unread','today','drafts','search'])$(key).disabled=true;
+ $('warning').hidden=setup;$('warning').textContent=setup?'':'No current snapshot';
+ $('sync').textContent='Try again';$('sync').removeAttribute('title');
+ if(!setup){
+  $('rows').innerHTML='<p class="empty">Inbox unavailable. Check your connection and mail source.</p>';return;
+ }
+ if($('connectAccount'))return;
+ document.body.classList.remove('drawer');
+ $('search').value='';view='inbox';tab='All';onlyUnread=false;
+ $('rows').innerHTML='<section class="welcome"><img width="72" height="72" src="/icon.svg" alt="">'+
+  '<h2>Connect your mail</h2><p>Bring your accounts together in Dayfold. You can add more later in Settings.</p>'+
+  '<button id="connectAccount" class="primary">Connect an account</button></section>';
+ $('connectAccount').onclick=openConnectionsSettings;
+}
 async function load(force=false){
  if(loading||busy||document.hidden)return;
  loading=true;
  try{
   if(!force&&lastVersion){
    const head=await fetch('/api/status',{cache:'no-store'});
+   if(head.status===428){clearInbox(true);return}
    if(!head.ok)throw Error();
    const info=await head.json();
    if(info.version===lastVersion){
@@ -194,6 +261,7 @@ async function load(force=false){
    }
   }
   const res=await fetch('/api/inbox',{headers:{'X-Inbox':'1'},cache:'no-store'});
+  if(res.status===428){clearInbox(true);return}
   if(!res.ok)throw Error();
   const snapshot=await res.json();
   if(busy)return;
@@ -205,47 +273,77 @@ async function load(force=false){
     return {...r,done:!!c.done,star:!!c.star,later:c.later||0,rev:c.rev||0,
       search:[r.name,r.sender,r.subject,r.snippet,data.accounts.find(a=>a.id===r.account).address].join(' ').toLowerCase()}
   });
-  render();if(old===selected)$('reader').scrollTop=scroll;
+  document.querySelector('main').classList.remove('setup');
+  for(const key of ['compose','unread','today','drafts','search'])$(key).disabled=false;
+  render();
+  if(globalThis.dayfoldAI)Promise.resolve().then(()=>dayfoldAI.onSync()).catch(()=>{});
+  if(old===selected)$('reader').scrollTop=scroll;
  }catch{
   failed=true;lastVersion='';
   if(data&&now()-data.at<86400)updateStatus();
-  else {message=null;data=null;all=[];rows=[];selected='';document.body.className='';
-   for(const id of ['views','accounts','reader','tabs','count'])$(id).replaceChildren();
-   $('rows').innerHTML='<p class="empty">Inbox unavailable. Check your connection and mail source.</p>';
-   $('sync').textContent='Try again';$('warning').hidden=false;$('warning').textContent='No current snapshot'}
+  else if(!$('connectAccount'))clearInbox();
  }finally{loading=false}
 }
 $('rows').onscroll=()=>{let l=$('rows');if(l.scrollTop+l.clientHeight>=l.scrollHeight-350&&limit<rows.length){limit+=80;drawList()}};
 $('rows').onclick=e=>{let b=e.target.closest('[data-id]');if(b)select(b.dataset.id)};
-$('tabs').onclick=e=>{let b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;render(true)}};
-$('views').onclick=$('accounts').onclick=e=>{const b=e.target.closest('[data-view]');if(b)reset(b.dataset.view)};
+$('tabs').onclick=e=>{
+ const button=e.target.closest('[data-tab]');if(!button)return;
+ if(button.dataset.tab==='Unread')onlyUnread=false;
+ else tab=tab==='All'?button.dataset.tab:'All';
+ render(true);
+};
+document.querySelector('.rail').addEventListener('click',e=>{
+ const b=e.target.closest('[data-view]');if(b)reset(b.dataset.view);
+});
 $('unread').onclick=()=>{onlyUnread=!onlyUnread;render(true)};
-$('menu').onclick=()=>document.body.classList.add('drawer');
-$('closeMenu').onclick=$('shade').onclick=()=>document.body.classList.remove('drawer');
+$('menu').onclick=()=>{document.body.classList.add('drawer');$('closeMenu').focus()};
+$('closeMenu').onclick=$('shade').onclick=()=>{document.body.classList.remove('drawer');$('menu').focus()};
 $('search').oninput=()=>render(true);
-$('sync').onclick=()=>{document.body.classList.remove('drawer');load(true)};
-$('back').onclick=()=>document.body.classList.remove('reading');
+$('sync').onclick=()=>load(true);
+$('back').onclick=()=>{document.body.classList.remove('reading');document.querySelector('.row.selected')?.focus({preventScroll:true})};
 $('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);
-$('later').onclick=snooze;$('star').onclick=pin;$('done').onclick=done;
-$('help').onclick=()=>modal('Using Dayfold',
- '<p>Focus shows pins, returning mail, and possible requests and alerts from the last seven days. Check Other too. The dot means unread in your mail provider.</p>'+
- '<p>Pins, Later and Done sync across this app only. your mail provider flags also appear under Pinned. Change those flags in Mail. Nothing here marks mail read or archives it.</p>'+
- '<p><kbd>⌘ K</kbd> Commands &nbsp; <kbd>/</kbd> Search &nbsp; <kbd>J</kbd> <kbd>K</kbd> Navigate</p><p><kbd>F</kbd> Pin &nbsp; <kbd>H</kbd> Later &nbsp; <kbd>E</kbd> Done</p>'+
- '<p>Try <kbd>is:focus</kbd>, <kbd>from:maya</kbd>, <kbd>account:home</kbd>, <kbd>subject:"travel plans"</kbd>, <kbd>-is:done</kbd> or <kbd>after:2026-01-01</kbd>. Search covers headers and previews.</p>'+
- '<p>On touch screens swipe a row right for Later or left for Done. Use Undo to reverse it.</p>'+
- (data?'<p>Snapshot '+esc(full(data.at))+' · Source last changed '+esc(full(data.indexTime))+'</p>':''));
+$('star').onclick=pin;
+$('more').onclick=()=>{
+ const r=current();if(!r)return;
+ const d=modal('Message actions','<button id="later">'+(r.later&&!due(r)?'Return to Inbox':'Remind me later')+'<kbd>H</kbd></button>'+
+   '<button id="done">'+(r.done?'Restore to Inbox':'Mark Done')+'<kbd>E</kbd></button>'+
+   '<button id="editCategory">Change category <kbd>L</kbd></button><p>'+esc(explain(r))+'</p>');
+ $('later').onclick=()=>{d.close();snooze(r)};
+ $('done').onclick=()=>{d.close();done(r)};
+ $('editCategory').onclick=()=>categorize(r);
+};
 document.addEventListener('keydown',e=>{
- if($('dialog').open||e.altKey)return;
+ if($('dialog').open||e.altKey||e.isComposing)return;
+ if(e.key===','&&(e.metaKey||e.ctrlKey)){e.preventDefault();openSettings();return}
+ if($('connectAccount'))return;
  const k=e.key.toLowerCase();
- if(k==='escape'){document.body.className='';$('search').value='';$('search').blur();render(true);return}
- if(k==='k'&&(e.metaKey||e.ctrlKey)){e.preventDefault();commands();return}
- if(k==='/'&&e.target!==$('search')){
-  e.preventDefault();document.body.className='';$('search').focus();return
+ if(k==='escape'){
+  if(document.body.classList.contains('drawer'))return $('closeMenu').click();
+  if(mobile()&&document.body.classList.contains('reading'))return $('back').click();
+  $('search').value='';$('search').blur();onlyUnread=false;render(true);return;
  }
- if(e.target===$('search')||e.metaKey||e.ctrlKey)return;
- if(mobile()&&!document.body.classList.contains('reading')&&'efhr'.includes(k))return;
- const act={c:()=>compose(),r:()=>$('reply')?.click(),j:()=>step(1),k:()=>step(-1),h:snooze,f:pin,e:done,'?':()=>$('help').click()}[k];
- if(act&&!e.repeat){e.preventDefault();act()}
+ if(k==='k'&&(e.metaKey||e.ctrlKey)){e.preventDefault();commands();return}
+ if(e.metaKey||e.ctrlKey)return;
+ if(k==='/'&&e.target!==$('search')){e.preventDefault();startSearch();return}
+ if(e.target===$('search')){
+  if((k==='enter'||k==='arrowdown')&&rows.length){e.preventDefault();$('search').blur();select(rows[0].id,true)}
+  return;
+ }
+ if(e.target.closest('.rail button,.rail summary')&&['arrowup','arrowdown'].includes(k)){
+  const buttons=[...document.querySelectorAll('.rail button,.rail summary')].filter(b=>b.offsetWidth);
+  buttons[buttons.indexOf(e.target)+(k==='arrowdown'?1:-1)]?.focus();e.preventDefault();return;
+ }
+ if(document.body.classList.contains('drawer')){
+  if(k==='tab'&&((e.shiftKey&&e.target===$('closeMenu'))||(!e.shiftKey&&e.target===$('commands')))){
+   e.preventDefault();$(e.shiftKey?'commands':'closeMenu').focus();
+  }
+  return;
+ }
+ if(mobile()&&!document.body.classList.contains('reading')&&['e','f','h','r','l'].includes(k))return;
+ const act={c:()=>compose(),r:()=>$(e.shiftKey?'replyAll':'reply').click(),j:()=>step(1),k:()=>step(-1),
+   h:snooze,f:e.shiftKey?()=>$('forward').click():pin,e:done,
+   arrowdown:()=>step(1),arrowup:()=>step(-1),l:()=>$('category')?.click(),'?':help}[k];
+ if(typeof act==='function'&&(!e.repeat||['arrowup','arrowdown','j','k'].includes(k))){e.preventDefault();act()}
 });
 let touch;
 $('rows').addEventListener('touchstart',e=>{
@@ -256,7 +354,8 @@ $('rows').addEventListener('touchend',e=>{
  const t=e.changedTouches[0],dx=t.clientX-touch.x;
  if(Math.abs(dx)<95||Math.abs(t.clientY-touch.y)>36)return;
  if(!rows.some(r=>r.id===touch.id))return;
- e.preventDefault();selected=touch.id;read();if(dx>0)snooze();else done();touch=null
+ e.preventDefault();selected=touch.id;read();if(dx>0)pin();else $('more').click();touch=null
 },{passive:false});
+matchMedia('(max-width:740px)').addEventListener('change',()=>{if(data)read()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(true)});
 setInterval(()=>load(),15000);

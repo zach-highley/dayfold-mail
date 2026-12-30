@@ -1,63 +1,106 @@
 'use strict';
-const fs=require('node:fs'), path=require('node:path');
-const {snapshotReader}=require('./snapshot.cjs');
-const fileTypes={'/':'text/html','/search.js':'text/javascript','/app.js':'text/javascript','/client.js':'text/javascript','/compose.js':'text/javascript','/style.css':'text/css',
-  '/terminal.css':'text/css','/paper.css':'text/css','/icon.svg':'image/svg+xml','/icon.png':'image/png','/manifest.webmanifest':'application/manifest+json'};
-function handler({permitted,read,choices,origin,mail,assistant}) {
-  const authority=new URL(origin).host;
-  return async(req,res)=>{
-    res.setHeader('Cache-Control','private, no-store');
-    res.setHeader('X-Content-Type-Options','nosniff');
-    res.setHeader('Cross-Origin-Resource-Policy','same-origin');
-    res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
-    res.setHeader('Referrer-Policy','no-referrer');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self'; connect-src 'self'");
-    const end=(code,body='',type='application/json')=>{
-      res.writeHead(code,{'Content-Type':type});res.end(body);
+const fs = require('node:fs'), path = require('node:path');
+const {snapshotReader} = require('./snapshot.cjs');
+const {operations} = require('./connections.cjs');
+const fileTypes = {
+  '/': 'text/html', '/icon.svg': 'image/svg+xml', '/icon.png': 'image/png',
+  '/manifest.webmanifest': 'application/manifest+json'
+};
+for (const code of ['search', 'app', 'client', 'compose', 'accounts', 'ondevice', 'settings'])
+  fileTypes['/' + code + '.js'] = 'text/javascript';
+for (const style of ['style', 'terminal', 'paper', 'accounts', 'settings'])
+  fileTypes['/' + style + '.css'] = 'text/css';
+const assistants = new Set(['preferences', 'settings', 'suggest', 'brief', 'history']);
+const clientActions = new Set(['message', 'drafts', 'save', 'review', 'submit']);
+
+function handler({permitted, read, choices, origin, mail, assistant, filters, management, device = ip => ip}) {
+  const authority = new URL(origin).host;
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self'; connect-src 'self'");
+    const end = (code, body = '', type = 'application/json') => {
+      res.writeHead(code, {'Content-Type': type}); res.end(body);
     };
-    const current=()=>{
-      const snapshot=read(),age=Date.now()/1000-snapshot.at;
-      if(!(age>=-60&&age<86400))throw Error('expired');
-      return {...snapshot,version:snapshot.at+'-'+choices.version()};
+    const json = (value, code = 200) => end(code, JSON.stringify(value));
+    const current = () => {
+      const snapshot = read();
+      if (!snapshot) throw Error('setup');
+      const age = Date.now() / 1000 - snapshot.at;
+      if (!(age >= -60 && age < 86400)) throw Error('expired');
+      const version = [snapshot.at, snapshot.generation || 0, snapshot.sequence || 0, choices.version(), filters?.version() || 0].join('-');
+      return {...snapshot, version};
     };
     try {
-      if((req.url!=='/'&&req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))||
-        !permitted(req.socket.remoteAddress)||req.headers.host!==authority||
-        (req.headers.origin&&req.headers.origin!==origin))return end(403);
-      if(req.method==='GET'&&Object.hasOwn(fileTypes,req.url)){
-        const file=req.url==='/'?'index.html':req.url.slice(1);
-        return end(200,fs.readFileSync(path.join(__dirname,'public',file)),fileTypes[req.url]);
+      const ip = req.socket.remoteAddress;
+      if (!permitted(ip) || req.headers.host !== authority) return end(403);
+      const peer = device(ip);
+      if (!peer) return end(403);
+      // A callback is the sole cross-site data route. The provider checks the
+      // exact redirect, initiating device, single-use state, PKCE and account.
+      if (management && req.method === 'GET' && req.url.startsWith('/oauth/google/callback?')) {
+        if (req.url.length > 8192 || (req.headers['sec-fetch-mode'] && req.headers['sec-fetch-mode'] !== 'navigate'))
+          return end(403);
+        let success = false;
+        try {
+          success = (await management.dispatch('callback', origin + req.url, peer)).status === 200;
+        } catch { /* Never reflect the callback or provider errors. */ }
+        res.setHeader('Location', success ? '/#connections' : '/#connections-failed');
+        return end(303);
       }
-      if(req.method==='GET'&&req.url==='/api/status'){
-        const {items,accounts,at,version}=current();
-        return end(200,JSON.stringify({accounts:accounts.length,total:items.length,at,version}));
+      if ((req.url !== '/' && req.headers['sec-fetch-site'] &&
+           !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) ||
+          (req.headers.origin && req.headers.origin !== origin)) return end(403);
+      if (req.method === 'GET' && Object.hasOwn(fileTypes, req.url)) {
+        const file = req.url === '/' ? 'index.html' : req.url.slice(1);
+        return end(200, fs.readFileSync(path.join(__dirname, 'public', file)), fileTypes[req.url]);
       }
-      if(req.headers['x-inbox']!=='1')return end(403);
-      if(req.method==='GET'&&req.url==='/api/inbox'){
-        const snapshot=current(),ids=new Set(snapshot.items.map(m=>m.id));
-        return end(200,JSON.stringify({...snapshot,capabilities:mail?.capabilities,choices:choices.list(ids)}));
+      if (req.method === 'GET' && req.url === '/api/status') {
+        const {items, accounts, at, version} = current();
+        return json({accounts: accounts.length, total: items.length, at, version});
       }
-      if(req.method==='POST'){
-        const action=req.url.slice(5);
-        const agent=assistant&&['preferences','settings','suggest','brief','history'].includes(action);
-        const client=mail&&['message','drafts','save','review','submit'].includes(action);
-        if(!req.url.startsWith('/api/')||(!agent&&!client&&!['choice','undo'].includes(action)))return end(404);
-        if(req.headers.origin!==origin||req.headers['content-type']!=='application/json')return end(403);
-        let data='';req.setEncoding?.('utf8');
-        for await (const chunk of req){data+=chunk;if(data.length>(action==='save'?1100000:1024))return end(413)}
-        const snapshot=current();
-        if(Date.now()/1000-snapshot.at>3600)return end(503);
-        const ids=new Set(snapshot.items.map(m=>m.id));
-        let payload;
-        try { payload=JSON.parse(data) } catch { return end(400) }
-        if(client||agent){
-          const result=await (agent?assistant:mail).dispatch(action,payload,snapshot,req.socket.remoteAddress,Math.floor(Date.now()/1000));
-          return end(result.status,JSON.stringify(result.value??{}));
-        }
-        return end(choices[action==='undo'?'undo':'set'](payload,ids,Math.floor(Date.now()/1000)),'{}');
+      if (req.headers['x-inbox'] !== '1') return end(403);
+      if (req.method === 'GET' && req.url === '/api/inbox') {
+        const snapshot = current(), ids = new Set(snapshot.items.map(m => m.id));
+        // Project only client-visible fields. Omit routing hints and server state.
+        const {at, indexTime, accounts, version, senders} = snapshot;
+        const items = (filters ? filters.annotate(snapshot) : snapshot).items;
+        return json({items, at, indexTime, accounts, version, senders,
+          capabilities: mail?.capabilities, choices: choices.list(ids)});
       }
-      end(404);
-    }catch{end(503)}
+      if (req.method !== 'POST' || !req.url.startsWith('/api/')) return end(404);
+      const action = req.url.slice(5);
+      const agent = assistant && assistants.has(action);
+      const client = mail && clientActions.has(action);
+      const filter = filters && ['category', 'prediction'].includes(action);
+      if (!agent && !client && !filter && !operations.has(action) && !['choice', 'undo'].includes(action))
+        return end(404);
+      if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return end(403);
+      const limit = action === 'save' ? 1100000 : action === 'googleClient' ? 32768 : operations.has(action) ? 4096 : 1024;
+      let data = '';
+      req.setEncoding?.('utf8');
+      for await (const chunk of req) { data += chunk; if (data.length > limit) return end(413); }
+      let payload;
+      try { payload = JSON.parse(data); } catch { return end(400); }
+      if (operations.has(action)) {
+        if (!management) return action === 'connections' ? json({managed: false}) : end(404);
+        const result = await management.dispatch(action, payload, peer);
+        return json(result.value ?? {}, result.status);
+      }
+      const snapshot = current();
+      if (Date.now() / 1000 - snapshot.at > 3600) return end(503);
+      if (filter) return json({}, filters.change(payload, snapshot, action === 'prediction'));
+      const now = Math.floor(Date.now() / 1000);
+      if (client || agent) {
+        const result = await (agent ? assistant : mail).dispatch(action, payload, snapshot, peer, now);
+        return json(result.value ?? {}, result.status);
+      }
+      const ids = new Set(snapshot.items.map(m => m.id));
+      return json({}, choices[action === 'undo' ? 'undo' : 'set'](payload, ids, now));
+    } catch (error) { end(management && error?.message === 'setup' ? 428 : 503); }
   };
 }
-module.exports={handler,snapshotReader};
+module.exports = {handler, snapshotReader};
