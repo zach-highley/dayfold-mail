@@ -23,6 +23,7 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     let browser: BrowserLinks
     private let pictures: PictureBridge
     private let controls: MailControls
+    private let device: DeviceBridge?
     @Published private var actions: Set<MailControl>?
     #if os(macOS)
     private let picker: AttachmentPicker
@@ -43,6 +44,7 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
 
     init(origin: ServerOrigin) {
         self.origin = origin
+        device = origin.isDevice ? DeviceBridge(.shared) : nil
         intelligence = IntelligenceBridge(origin: origin)
         browser = BrowserLinks(origin: origin)
         pictures = PictureBridge(origin: origin)
@@ -51,12 +53,24 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
         picker = AttachmentPicker(origin: origin)
         #endif
         let config = WKWebViewConfiguration()
+        device?.configure(config)
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(intelligence, contentWorld: .page, name: "dayfoldAI")
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
+        device?.attach(webView)
+        device?.manage = { [weak self] in self?.showServer = true }
+        device?.export = { [weak self] name, bytes in
+            guard let self, self.pending == nil, !self.exporting, bytes.count <= self.maxSize else { return false }
+            let trimmed = name.components(separatedBy:MIMEText.controls.union(CharacterSet(charactersIn:"/\\:")))
+                .joined(separator:"_").trimmingCharacters(in:CharacterSet(charactersIn:". "))
+            self.filename = trimmed.isEmpty ? "Attachment" : String(trimmed.prefix(150))
+            self.document = Attachment(bytes:bytes)
+            self.exporting = true
+            return true
+        }
         intelligence.ask = { [weak self] in self?.askForAI = true }
         intelligence.openServer = { [weak self] in self?.showServer = true }
         webView.navigationDelegate = self
@@ -92,7 +106,8 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
         guard let url = webView.url else { return completion(.clear) }
         guard origin.allowsDocument(url) else { return completion(.unknown) }
         let script = """
-        if (location.origin !== expected) return 'unknown';
+        if (location.origin !== expected && !(expected === 'dayfold-inbox://device' &&
+            location.protocol === 'dayfold-inbox:' && location.host === 'device')) return 'unknown';
         const editor = document.querySelector('dialog.composer[open]');
         if (!editor) return 'clear';
         return editor.querySelector('#save:disabled, #confirm:disabled') ? 'busy' : 'composing';
@@ -110,6 +125,15 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
 
     func reload() {
         load()
+    }
+
+    func foreground() async {
+        guard device != nil else { return }
+        // A failed check can also change sender availability or expire a
+        // preview. Let the reader pick up those changes immediately.
+        _ = try? await DeviceAccounts.shared.refresh(force:false)
+        guard !Task.isCancelled, origin.allowsDocument(webView.url), !webView.isLoading else { return }
+        _ = try? await webView.evaluateJavaScript("globalThis.dayfoldDevice?.changed()")
     }
 
     private func load() {
@@ -161,6 +185,15 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
             problem = "The server returned an address outside this connection."
             return decisionHandler(.cancel)
         }
+        // A registered scheme can be presented as URLResponse. Only the
+        // bundled handler for the exact document above can answer it.
+        if device != nil {
+            guard response.response.mimeType == "text/html", response.canShowMIMEType else {
+                problem = "Couldn’t load the built-in inbox."
+                return decisionHandler(.cancel)
+            }
+            return decisionHandler(.allow)
+        }
         guard let http = response.response as? HTTPURLResponse else {
             problem = ServerCheck.unsupported.detail
             return decisionHandler(.cancel)
@@ -178,6 +211,7 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        device?.reset()
         loading = true
         actions = nil
         browser.cancel()
@@ -226,8 +260,8 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     }
 
     private func fail(_ error: Error) {
-        guard (error as? URLError)?.code != .cancelled else { return }
-        problem = ServerCheck.failure(error).detail
+        guard (error as? URLError)?.code != .cancelled, problem == nil else { return }
+        problem = device == nil ? ServerCheck.failure(error).detail : "Couldn’t open the inbox on this device."
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {

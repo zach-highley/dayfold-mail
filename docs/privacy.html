@@ -27,17 +27,23 @@
       <img src="fold.svg" width="560" height="400" alt="">
     </div>
     <div class="copy">
-      <p class="lead">Your provider hosts your mailbox. You run Dayfold on a computer you trust. Dayfold does not run a central service for your personal accounts.</p>
+      <p class="lead">Your provider hosts your mailbox. Dayfold connects on your device or through a server you choose. Dayfold does not run a central service for personal accounts.</p>
       <section>
         <h2>Visiting this site</h2>
         <p>The previews use fictional TEST mail. This site has no sign-in, analytics scripts or tracking pixels. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub Pages</a> hosts the site and logs visitors’ IP addresses for security.</p>
       </section>
       <section>
         <h2>Connecting accounts</h2>
-        <p>Your Dayfold server contacts Google, iCloud or your chosen IMAP provider to sync inbox details. It retrieves message text and attachments when you open them. Your flags, read status, category choices, reminders and Archive choices in Dayfold leave the original mailbox unchanged.</p>
-        <p>Automatic flags use recent subjects and previews on your Dayfold server. The server records an identifier, the time and a reason for each automatic flag. It remembers a default sender by account identifier. Recipient suggestions use the accounts and senders already loaded on your device. They do not query a contacts service.</p>
-        <p>Google sign-in uses your browser and requests read access. You can enable sending separately for each account. When you confirm a message, your server sends the recipients, content and any attached files to Gmail or the configured SMTP server.</p>
-        <p>Accounts added in Settings use the server computer’s credential vault to save Google refresh tokens or mail passwords. The temporary terminal setup keeps those credentials in memory until the process exits. A Google client configuration you import in Settings stays in the server’s private state folder.</p>
+        <p>Your device or your Dayfold server contacts Google, iCloud or your IMAP provider to check the Inbox. Opening a message can retrieve the full original, including attachments. Dayfold flags, read marks, categories, reminders and Archive choices leave the provider’s mailbox unchanged.</p>
+        <p>Automatic flags use recent subjects and previews. Dayfold records a message identifier, time and reason. It remembers a default sender by account identifier. Recipient suggestions use the accounts and senders already loaded on your device. Dayfold does not query your contacts.</p>
+        <p>Google sign-in uses your browser. Dayfold requests read access to your Gmail account to verify your email address, find Inbox messages and display mail. Sending is optional. When you confirm a message, your device or server sends the recipients, text and selected files to Gmail or the configured outgoing server.</p>
+        <p>Dayfold uses data from Google APIs subject to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including Limited Use. It uses mail to provide the features you choose. Dayfold does not sell mail data, use it for advertising or train general AI models with it.</p>
+      </section>
+      <section>
+        <h2>Accounts on this Apple device</h2>
+        <p>The app saves a refresh token or app password for each direct connection in this device’s Keychain. It keeps previews, drafts, attached files, send records, filter choices and connection status in its private app storage. Previews older than a day are excluded at refresh. An opened message may stay in memory. Exported copies stay wherever you save them.</p>
+        <p>Disconnecting a direct account removes its credential. The app excludes that account from the preview cache when the next write completes. Drafts, filing choices, an account binding and activity records stay on this device. Reconnect the same mailbox to recover saved work. Revoke access with the provider to withdraw a grant or app password.</p>
+        <p>Switching to a Dayfold server leaves local accounts and drafts on this device. A setup link or QR code includes the server’s address. It grants no access by itself.</p>
       </section>
       <section>
         <h2>Pictures and links</h2>
@@ -46,6 +52,7 @@
       </section>
       <section>
         <h2>Mail and settings on your own server</h2>
+        <p>In server mode, saved connections use the server’s credential vault. Temporary terminal sessions keep passwords and tokens in memory until the process exits. Imported Google client configurations stay in the server’s private state folder.</p>
         <p>The server saves account addresses, sender names, subjects, previews, drafts and their files, send records, filters, choices and settings under <code>~/.local/state/dayfold-mail</code>. The optional command-line report shows counts and freshness. Sharing it can reveal how active your inbox is.</p>
         <p>Saving a file with a draft stores a private copy on your server until you remove it from that draft or the provider accepts the submission. If the result is uncertain the server keeps the file with the draft. Draft text, file details and the submission record can remain after sending. Your server operator controls long-term retention and backups.</p>
         <p>Seasonal artwork and automatic read status are on by default in Dayfold. You can switch them off in Settings. Both choices sync through your server and never change the original mailbox.</p>
@@ -54,7 +61,7 @@
       <section id="ai">
         <h2>Optional Apple Intelligence</h2>
         <p>AI is off by default in Dayfold. If you opt in on a <a href="https://support.apple.com/en-us/121115">compatible device</a>, Dayfold uses Apple’s on-device model to suggest categories, prepare a brief or draft a reply. A suggestion uses one preview. A brief can use up to 12. Previews may include sender names, subjects and snippets.</p>
-        <p>Dayfold saves suggested categories on your server. A reply you edit can be saved as a draft. Sending still requires your confirmation. You can turn off Apple Intelligence for Dayfold in Settings under AI &amp; privacy.</p>
+        <p>The local Inbox and a connected server have separate AI settings. Suggested categories and saved drafts stay on the device for direct accounts and sync through the chosen server for shared accounts. You can disable this in AI &amp; privacy. Sending always requires confirmation.</p>
       </section>
       <section>
         <h2>App Review workspace</h2>

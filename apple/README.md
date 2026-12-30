@@ -1,6 +1,8 @@
 # Dayfold for Apple devices
 
-Generate the shared SwiftUI project on a Mac with Xcode 26 or newer and XcodeGen installed.
+The Apple apps can open a mailbox directly or use a private Dayfold server. A fresh installation starts with the email provider picker. Existing and managed installations keep their server address.
+
+Generate the shared SwiftUI project on a Mac with Xcode 26 or newer and XcodeGen installed. Keep the complete repository together. Both app targets bundle the same interface and rules used by the server.
 
 ```sh
 cd apple
@@ -10,7 +12,30 @@ open Dayfold.xcodeproj
 
 Use the **Dayfold-iOS** scheme for iOS 17 or later and **Dayfold-macOS** for macOS 14 or later. Choose your own signing team for physical devices. The generated Xcode project and signing settings stay out of version control.
 
-## Connect
+## Add a mail account on this device
+
+Choose a provider. Leave **Send mail from this account** off to start read-only. To add another account or change sending access, open **Settings → Mail accounts → Manage accounts**. You can connect up to 12 accounts.
+
+| Provider | What to use |
+| --- | --- |
+| iCloud Mail | Your iCloud Mail address and an [Apple app-specific password](https://support.apple.com/en-us/102654). Keep the dashes. If necessary, try the full incoming address in Connection options. |
+| Fastmail | Your Fastmail username and a [dedicated app password](https://www.fastmail.help/hc/en-us/articles/1500000279921-IMAP-POP-and-SMTP). Your plan must support IMAP. |
+| Other Mail Account | Your provider’s IMAP hostname and app password. Secure incoming mail uses port 993. Optional sending requires the same app password and your full address at the SMTP server over TLS on 465 or STARTTLS on 587. Verify both hostnames before connecting. |
+| Google | Available in builds with a [native Google client](GOOGLE.md). Choose an account in Google’s window. If this option is missing, use a configured Dayfold server. |
+
+Never type a Google or Apple account password into an IMAP field. Providers that require their own OAuth flow, including Outlook.com, cannot be added by entering a password.
+
+The app checks up to 200 recent IMAP Inbox messages or 50 Gmail Inbox messages per account. While active it checks again about every two minutes. **Get Mail** requests a fresh check. A refused login can require **Reconnect or change access**. A communication failure delays the next check. There is no background delivery or push service in this mode.
+
+Drafts, attached files, read marks, flags and filter choices belong to this installation. Dayfold leaves the provider’s folders unchanged. Automatic cleanup starts off. Only a narrow set of confirmed, read Gmail promotions older than 30 days can qualify. IMAP previews alone never qualify. Keep access to your original mailbox for older messages, other folders and Sent.
+
+**Disconnect from this device** removes the local credential and drops the account from the next preview cache. Drafts and choices stay available for a matching reconnect. Revoke the grant or password with the provider to end access there.
+
+## Use a Dayfold server
+
+Choose **Use a Dayfold server** to share filing choices and drafts across devices. If you already have local accounts, the same option is in **Manage accounts**. Switching leaves those accounts and drafts on the device. Disconnect from the server to return to them.
+
+On an existing HTTPS connection choose **Settings → Mail accounts → Connect another device** if offered. From the native app, scan the code on a device that can reach the same server. In a browser, open the setup page on that device. Choose **Open in Dayfold** on a fresh installation and confirm the displayed server. A link only supplies an address. It cannot sign you in or replace a saved connection.
 
 Enter the trusted Dayfold server origin, including its port if needed. For example, use `https://mail.example.org:8443`. The Mac app also permits HTTP for a server running on that Mac at `localhost`, `127.0.0.1`, or `[::1]`. Use a valid HTTPS certificate for remote connections. Do not include a path, password, token, or account in the address.
 
@@ -30,9 +55,9 @@ Configure email addresses in **Mail accounts**. Google sign-in opens in the syst
 
 Choose a sender that supports attachments, then select **Attach files**. On Mac, choose files in the system Open panel and select **Attach**. On iPhone and iPad, use the system file or photo chooser. You can add up to five files totaling 8 MiB. Review the attachment list before sending.
 
-Selected files are saved with the draft on your configured server. Canceling the chooser keeps the current list. Forwarding starts without attachments. Add any files you want to include yourself.
+Selected files stay with the draft, either on your device or on your configured server. Canceling the chooser keeps the current list. Forwarding starts without attachments. Add any files you want to include yourself.
 
-The native client loads the Dayfold page only at the root of the configured server. WebKit uses the [system picker on iOS](https://developer.apple.com/documentation/webkit/wkuidelegate/webview(_:runopenpanelwith:initiatedbyframe:completionhandler:)). On Mac, the app presents an [Open panel](https://developer.apple.com/documentation/appkit/nsopenpanel) for the main document and cancels an outstanding request on navigation. The client does not expose a file path or disk access API to page scripts.
+The native client loads the bundled Inbox or the root of the configured server. WebKit uses the [system picker on iOS](https://developer.apple.com/documentation/webkit/wkuidelegate/webview(_:runopenpanelwith:initiatedbyframe:completionhandler:)). On Mac, the app presents an [Open panel](https://developer.apple.com/documentation/appkit/nsopenpanel) for the main document and cancels an outstanding request on navigation. The client does not expose a file path or disk access API to page scripts.
 
 ## Inspect a link
 
@@ -60,7 +85,7 @@ The Mac toolbar has Daily Brief, Commands, Compose and Reload. On iPhone and iPa
 | ⇧⌘N | Get Mail |
 | ⌘, | Settings |
 
-**Get Mail** refreshes the inbox from your server without reloading the page. **Reload** starts a new page load. The Message menu uses the active window and honors the availability of the selected message’s actions. Reply, Reply All and Forward open an editable draft. Sending still requires review and confirmation.
+**Get Mail** checks the provider or refreshes your server’s latest Inbox without reloading the page. **Reload** starts a new page load. The Message menu uses the active window and honors the availability of the selected message’s actions. Reply, Reply All and Forward open an editable draft. Sending still requires review and confirmation.
 
 Reply, Reply All and Forward live above the message. The F shortcut toggles a flag. The L shortcut opens the category picker. With automatic appearance, the reader uses Harbor in light mode and Nightshift in dark mode.
 
@@ -68,11 +93,13 @@ A mail dialog stays open when you use another mail shortcut. If the composer or 
 
 ## Apple Intelligence beta
 
-On a [compatible device](https://support.apple.com/en-us/121115) with the model available, open **Settings → AI & privacy**. Turn on the beta and confirm the server address in the native dialog. Permission applies to this device and server. Only the main frame on that origin may request a brief, a suggested reply or a category. Disabling the beta cancels work in progress. Categories already saved to the server remain available.
+On a [compatible device](https://support.apple.com/en-us/121115) with the model available, open **Settings → AI & privacy**. Turn on the beta and confirm in the native dialog. Local and server sessions have separate permissions. Only the main frame on the chosen origin may request a brief, a suggested reply or a category. Disabling the beta cancels work in progress. Categories already saved remain available.
 
 The feature uses [Foundation Models](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) on iOS 26 and macOS 26 or later. If the model is missing, busy or declines a request, ordinary mail and deterministic categories still work. Review generated text before using it.
 
 ## Offline checks
+
+The [device tests](Tests/Device/README.md) exercise the bundled reader, credentials, drafts and recovery. Follow the [direct iPhone guide](Tests/Direct/README.md) for a full TEST connection and relaunch. These tests never require provider credentials.
 
 Run the URL checks without starting a server or opening mail.
 
@@ -106,4 +133,4 @@ xcrun swiftc -swift-version 5 -parse-as-library Shared/DeviceIntelligence.swift 
 
 Both targets use the same bundle identifier for a shared store record. Set a unique identifier on both targets and choose your own signing team before distributing a fork.
 
-Both targets include a privacy manifest for UserDefaults access. The Apple apps use the operating system's networking and TLS. They ship no custom encryption. Review [Apple's export guidance](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/) and app privacy answers again if you change the code, dependencies or hosting.
+Both targets include a privacy manifest for preferences and app-container file metadata. The Apple apps use the operating system's networking and TLS. They ship no custom encryption. Review [Apple's export guidance](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/) and app privacy answers again if you change the code, dependencies or hosting.

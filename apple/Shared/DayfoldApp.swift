@@ -27,7 +27,7 @@ private struct MailCommands: Commands {
             Button("Settings…") { session?.activate(.settings) }
                 .keyboardShortcut(",", modifiers: .command)
                 .disabled(session?.canPerform(.settings) != true)
-            Button("Server settings…") { session?.showServer = true }
+            Button(session?.origin.isDevice == true ? "Mail accounts…" : "Server settings…") { session?.showServer = true }
                 .disabled(session == nil)
         }
         #endif
@@ -59,6 +59,8 @@ private struct MailCommands: Commands {
 
 struct RootView: View {
     @AppStorage("DayfoldServerURL") private var server = ""
+    @AppStorage("DayfoldHasAccounts") private var local = false
+    @ObservedObject private var device = DeviceAccounts.shared
     @State private var settings = false
     @State private var sessionID = UUID()
     @Environment(\.scenePhase) private var phase
@@ -87,11 +89,41 @@ struct RootView: View {
                             sessionID = UUID()
                         }
                     }
+            } else if managed != nil {
+                ConnectionForm(initial:"",managed:true) { _ in }
+            } else if local {
+                if device.restored {
+                    Inbox(origin:.device,settings:$settings)
+                        .id(device.membership)
+                        .sheet(isPresented:$settings) {
+                            AccountManager(device:device) { address in
+                                guard managed == nil, let origin = ServerOrigin(address) else { return }
+                                settings = false
+                                device.releaseMessage()
+                                server = origin.authority
+                            }
+                        }
+                } else if let issue = device.error {
+                    ContentUnavailableView {
+                        Label("Can’t open mail",systemImage:"lock")
+                    } description: {
+                        Text(issue)
+                    } actions: {
+                        Button("Try again") { Task { await device.restore() } }
+                    }
+                } else {
+                    ProgressView("Opening mail…").task { await device.restore() }
+                }
             } else {
-                ConnectionForm(initial: "", managed: managed != nil) { server = $0 }
+                AddAccount { value in
+                    guard managed == nil else { return }
+                    if !value.isEmpty { server = value }
+                    settings = false
+                }
             }
         }
-        .onChange(of: managed ?? server) { _, _ in sessionID = UUID() }
+        .onChange(of: managed ?? server) { _, _ in settings = false; sessionID = UUID() }
+        .onChange(of: device.membership) { _, _ in settings = false }
         .overlay {
             if phase == .background {
                 Color(white: 0.96).ignoresSafeArea()
@@ -107,6 +139,8 @@ private struct Inbox: View {
     @State private var requested: SessionChange?
     @State private var busy = false
     @State private var checking = false
+    @Environment(\.scenePhase) private var phase
+    private var connectionTitle: String { session.origin.isDevice ? "Mail accounts" : "Server settings" }
 
     private enum SessionChange: String, Identifiable {
         case reload = "Reload"
@@ -150,7 +184,7 @@ private struct Inbox: View {
                         Text(problem)
                     } actions: {
                         Button("Try again") { request(.reload) }.buttonStyle(.borderedProminent)
-                        Button("Server settings") { request(.settings) }
+                        Button(connectionTitle) { request(.settings) }
                     }.background(.background)
                 } else if session.loading {
                     ProgressView("Connecting…").padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -185,6 +219,18 @@ private struct Inbox: View {
             }
         }
         .background(BrowserPrompt(links: session.browser))
+        .task(id:phase) {
+            guard session.origin.isDevice else { return }
+            if phase == .background { DeviceAccounts.shared.releaseMessage() }
+            guard phase == .active else { return }
+            // The scene owns this task. SwiftUI cancels it on a phase
+            // change, a different set of mailboxes, or closing the window.
+            while !Task.isCancelled {
+                await session.foreground()
+                do { try await Task.sleep(for:.seconds(120)) }
+                catch { return }
+            }
+        }
         .focusedSceneObject(session)
         .onChange(of: session.showServer) { _, show in
             if show {
@@ -196,17 +242,19 @@ private struct Inbox: View {
             Button("Enable") { session.intelligence.resolve(true) }
             Button("Cancel", role: .cancel) { session.intelligence.resolve(false) }
         } message: {
-            Text("Allow \(session.origin.authority) to use previews on this device for categories, briefs and draft replies. Categories sync with your server. You review every send.")
+            Text(session.origin.isDevice
+                ? "Use previews on this device for categories, briefs and draft replies. You review every send."
+                : "Allow \(session.origin.authority) to use previews on this device for categories, briefs and draft replies. Categories sync with your server. You review every send.")
         }
         .alert(item: $requested) { change in
             let reload = change == .reload
             return Alert(
-                title: Text(reload ? "Reload and leave the editor?" : "Open server settings?"),
+                title: Text(reload ? "Reload and leave the editor?" : "Open \(connectionTitle.lowercased())?"),
                 message: Text(reload ? "Unsaved edits may be lost. Keep editing to save your draft first."
                               : "Reconnecting or disconnecting can discard unsaved edits. Save your draft first."),
                 primaryButton: reload
                     ? .destructive(Text("Reload")) { proceed(change) }
-                    : .default(Text("Server settings")) { proceed(change) },
+                    : .default(Text(connectionTitle)) { proceed(change) },
                 secondaryButton: .cancel(Text("Keep editing"))
             )
         }
@@ -233,7 +281,7 @@ private struct Inbox: View {
         #if os(iOS)
         Button("Get Mail", systemImage: "tray.and.arrow.down") { session.activate(.sync) }
             .disabled(!session.canPerform(.sync))
-        Button("Server settings", systemImage: "network") { request(.settings) }
+        Button(connectionTitle, systemImage: session.origin.isDevice ? "person.crop.circle" : "network") { request(.settings) }
         #endif
     }
 

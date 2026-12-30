@@ -1,0 +1,29 @@
+include: [project.yml]
+targets:
+  Dayfold-macOS:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.dayfold.mail.TESTLocal.t$(TEST_DAYFOLD)
+  LocalMac:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/Device/LocalMac.swift
+    dependencies:
+      - target: Dayfold-macOS
+    settings:
+      base:
+        PRODUCT_NAME: LocalMac
+        PRODUCT_BUNDLE_IDENTIFIER: org.dayfold.mail.TESTLocalRunner.t$(TEST_DAYFOLD)
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Dayfold.app/Contents/MacOS/Dayfold
+        BUNDLE_LOADER: $(TEST_HOST)
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+schemes:
+  LocalReader:
+    build:
+      targets:
+        Dayfold-macOS: all
+        LocalMac: [test]
+    test:
+      targets: [LocalMac]

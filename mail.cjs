@@ -97,6 +97,7 @@ function mail(file,transport){
     if(!body)return bad;
     const proof=files.inspect(id,stored,body,snapshot);
     if(!proof)return conflict;
+    if(transport.canEncode && !transport.canEncode(body))return {status:422};
     const token=randomUUID();
     const sender=snapshot.accounts.find(a=>a.address===body.from).id;
     if(snapshot.senders&&!snapshot.senders.includes(sender))return {status:403};

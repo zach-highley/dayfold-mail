@@ -1,5 +1,5 @@
 'use strict';
-// The native client installs this reply bridge only on the selected server.
+// The native client installs this reply bridge on its trusted main document.
 // Plain browsers retain all server-side categories and manual controls.
 (() => {
   const bridge = globalThis.webkit?.messageHandlers?.dayfoldAI;
@@ -15,7 +15,7 @@
   globalThis.dayfoldAppearance = Object.freeze({
     get: async () => (await send('appearance')).value,
     set: value => send('appearance', {value}),
-    openServerSettings: () => send('serverSettings')
+    ...(!globalThis.dayfoldDevice && {openServerSettings: () => send('serverSettings')})
   });
 
   let epoch = 0, running = false, interaction = 0, lastAttempt = 0, foreground = 0;
@@ -69,7 +69,7 @@
         }
         const category = result?.category;
         if (!valid() || typeof category !== 'string' || !Object.hasOwn(categories, category)) break;
-        // Only a choice and revision cross back to the server.
+        // Persist only the choice and revision with the rest of this inbox.
         try { await api('prediction', {id: row.id, category, rev: row.categoryRev}); }
         catch (error) { if (error.message !== '409') break; }
       }

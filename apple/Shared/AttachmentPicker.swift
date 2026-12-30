@@ -36,7 +36,8 @@ final class AttachmentPicker: NSObject, WKUIDelegate {
         panel.treatsFilePackagesAsDirectories = false
         panel.allowsMultipleSelection = multiple
         panel.prompt = "Attach"
-        panel.message = "Selected files are saved with your draft on \(origin.authority)."
+        panel.message = origin.isDevice ? "Selected files are saved with your draft on this Mac."
+            : "Selected files are saved with your draft on \(origin.authority)."
         return panel
     }
 

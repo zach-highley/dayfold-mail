@@ -26,7 +26,8 @@ const refine = (() => {
    '<div class="delivery-unit"><div class="delivery-row"><button class="pref-row category-item" data-category="'+key+'" title="View '+esc(label)+'">'+
    icon(key)+'<span>'+esc(label)+'</span><small>'+count(all.filter(r=>match(r,'cat-'+key)))+'</small></button>'+
    control(key,label)+'</div>'+extras(key)+'</div>').join('');
-  return caption('Choose which mail also appears in Inbox. Your choices apply across devices.')+
+  return caption(globalThis.dayfoldDevice?'Choose which mail also appears in Inbox. Flags and filters apply on this device only.':
+   'Choose which mail also appears in Inbox. Your choices apply across devices.')+
    '<div class="delivery-area">'+group(rules)+'</div>';
  }
  function trip(row) {
@@ -96,7 +97,7 @@ const refine = (() => {
     if(target?.replyRev===rev)replyState(target,before,false);
     else notice('Message changed. Check the latest version.');
    }:null);
-  }catch(e){notice(e.message==='409'?'Changed on another device. Refreshing…':'Couldn’t update the reply list.')}
+  }catch(e){notice(e.message==='409'?(globalThis.dayfoldDevice?'Message changed. Refreshing…':'Changed on another device. Refreshing…'):'Couldn’t update the reply list.')}
   finally{busy=false;lastVersion='';await load(true)}
  }
  function editReply(row){return replyState(row,row.needsReply?'cleared':'open')}

@@ -1,9 +1,48 @@
 'use strict';
+// Account sign-in, credentials and provider configuration stay in the native
+// sheet. The page learns only the identities and permissions in the snapshot.
+function bindDeviceManager(container){
+ const button=container.querySelector('[data-manage]');
+ const status=container.querySelector('[role=status]');
+ button.onclick=async()=>{
+  button.disabled=true;status.textContent='';
+  try{
+   await api('manage');
+   if(button.isConnected)button.closest('dialog[open]')?.close();
+  }catch{status.textContent='Couldn’t open Mail accounts. Try again.'}
+  finally{button.disabled=false}
+ };
+}
+function deviceWelcome(setup){
+ if($('connectAccount')&&$('connectAccount').dataset.setup===String(setup))return;
+ const host=$('rows');
+ host.innerHTML='<section class="welcome"><img width="72" height="72" src="/icon.svg" alt="">'+
+  (setup?'<h2>Connect your mail</h2><p>Add a mail account on this device or try checking for mail again.</p>':
+   '<h2>Couldn’t load mail</h2><p>Check your connection or open Mail accounts to reconnect.</p>')+
+  '<button id="connectAccount" data-manage data-setup="'+setup+'" class="primary">Manage accounts</button>'+
+  '<button id="retryMail">Try again</button><p role="status"></p></section>';
+ bindDeviceManager(host);
+ $('retryMail').onclick=getMail;
+}
+function deviceAccounts(panel){
+ const accounts=data?.accounts||[];
+ panel.innerHTML=heading('On this device')+group(accounts.map(a=>{
+  const warning=refreshFailed||data.failedAccounts?.includes(a.id)?' · Couldn’t refresh':'';
+  return '<div class="pref-row"><span class="identity"><b>'+esc(a.address)+'</b><small>'+
+    esc(a.provider)+warning+'</small></span></div>';
+ }).join('')+'<button class="pref-row" data-manage>Manage accounts'+icon('left')+'</button>')+
+ '<p role="status" id="accountFeedback"></p>'+
+ caption('Dayfold checks the latest Inbox messages in each account, up to 50 for Gmail and 200 for iCloud or other IMAP accounts.')+
+ caption('Drafts, attached files, flags and filter choices stay on this device. Add or reconnect an account in Manage accounts.');
+ bindDeviceManager(panel);
+}
+
 // Mounted inside Settings. Keep secrets out of URLs, history and page storage.
 async function openConnections(container) {
   const panel = document.createElement('section');
   panel.className = 'connectionPanel';
   container.replaceChildren(panel);
+  if(globalThis.dayfoldDevice||globalThis.location?.protocol==='dayfold-inbox:')return deviceAccounts(panel);
   const active = () => panel.isConnected && !!panel.closest('dialog[open]');
   const native = !!globalThis.webkit?.messageHandlers?.dayfoldAI;
   const browser = '<a class="pref-row external" href="/#connections" target="_blank" rel="noopener noreferrer">Open account setup in your browser' + icon('open') + '</a>';
@@ -80,7 +119,9 @@ async function openConnections(container) {
   }
   function showAccounts(message) {
     if (isolated()) return showIsolated();
-    if (!state.managed) return show(fallback());
+    const pair = data?.canPair === true && !data.isolated && !state.isolated && location.protocol === 'https:'
+      ? block('<a class="pref-row external" href="/connect" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Connect another device' + icon('open') + '</a>') : '';
+    if (!state.managed) return show(fallback() + pair);
     let content = '';
     if (state.googlePending) {
       content += part('Finish Google sign-in in the browser where you started. The request expires after five minutes.') +
@@ -115,7 +156,7 @@ async function openConnections(container) {
     } else if (!blocked && (state.accounts.length || state.syncStatus === 'failed')) {
       content += block(button('sync', 'Sync accounts', icon('refresh')));
     }
-    show(content, message);
+    show(content + pair, message);
     if (blocked) panel.querySelectorAll('[data-action^="add-"],[data-action^="account-"],[data-action="sync"]').forEach(b => b.disabled = true);
     if (state.googlePending) watchReturn();
   }

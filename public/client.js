@@ -21,7 +21,7 @@ function categorize(r){
    }catch(error){
      if(error.message!=='409'){status.textContent='Couldn’t save. Check your connection.';return}
      if(status.isConnected)d.close();
-     notice('Changed on another device. Refreshing…');
+     notice(globalThis.dayfoldDevice?'Message changed. Refreshing…':'Changed on another device. Refreshing…');
    }finally{busy=false}
    lastVersion='';await load(true);
  };
@@ -42,6 +42,7 @@ function explain(r){
 async function download(id,part){
  try{
   const f=await api('message',{id,part});
+  if(globalThis.dayfoldDevice)return await dayfoldDevice.exportFile(f.name,f.base64);
   const bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
@@ -121,6 +122,8 @@ function retainReader(r){
 function wireMessage(r){
  const from=data.accounts.find(a=>a.id===r.account).address;
  const why=$('why');
+ const device=!!globalThis.dayfoldDevice;
+ const missingTarget='Reply needs one valid reply address from the full message.';
  // A list preview can end in the middle of a URL. Keep it inert and distinct
  // from the original message text used for links, forwarding and read status.
  const preview=compactSnippet(r.snippet||'')||'Preview unavailable.';
@@ -156,21 +159,27 @@ function wireMessage(r){
      status.append(retry);
     }
    }
-   const target=body?.replyTo||r.sender;
+   // Native providers omit replyTo when an explicit header is ambiguous.
+   // The preview sender cannot resolve that ambiguity.
+   const target=device?body?.replyTo:body?.replyTo||r.sender;
+   const unavailable=device&&!validRecipient(target);
    const everyone=recipients(body);
    const threaded=!!body&&!!r.header&&!!r.subject&&data.richSenders?.includes(r.account);
    const reply=(answer,addresses={to:[target]})=>compose({from,...addresses,
     ...(threaded?{replyId:r.id}:{}),subject:/^re:/i.test(r.subject)?r.subject:'Re: '+r.subject,text:answer});
    $('reply').disabled=!data.capabilities?.drafts||!validRecipient(target);
-   $('reply').onclick=()=>reply('');
+   if(device)$('reply').title=unavailable?missingTarget:'Reply (R)';
+   $('reply').onclick=unavailable?null:()=>reply('');
    $('replyAll').disabled=!data.capabilities?.drafts||!everyone;
-   $('replyAll').title=everyone?'Reply All (Shift R)':'Reply All unavailable without complete recipients';
+   $('replyAll').title=unavailable?missingTarget:everyone?'Reply All (Shift R)':'Reply All unavailable without complete recipients';
    $('replyAll').onclick=()=>{if(everyone)reply('',everyone)};
    $('forward').disabled=!text||!data.capabilities?.drafts;
    $('forward').title=text?'Forward (Shift F)':'Forward needs the original message text';
    $('forward').onclick=()=>compose({from,subject:'Fwd: '+r.subject,text:'\n\n---------- Forwarded message (text only) ----------\nFrom: '+r.sender+'\nDate: '+full(r.time)+'\nSubject: '+r.subject+'\n\n'+text});
    $('suggest').hidden=!canAssist();$('suggest').disabled=$('reply').disabled;
+   if(device)$('suggest').title=unavailable?missingTarget:'Suggest reply';
    $('suggest').onclick=async e=>{
+    if(unavailable)return;
     const b=e.currentTarget;b.disabled=true;b.textContent='Drafting…';
     const visible=()=>b.isConnected&&!b.hidden&&canAssist()&&!document.hidden&&!$('dialog').open&&
      current()?.id===r.id&&!document.body.classList.contains('drawer')&&(!mobile()||document.body.classList.contains('reading'));
@@ -183,6 +192,10 @@ function wireMessage(r){
  };
  $('reply').disabled=$('replyAll').disabled=$('forward').disabled=true;
  $('reply').onclick=$('replyAll').onclick=$('forward').onclick=null;
+ if(device){
+  $('suggest').disabled=true;
+  $('reply').title=$('replyAll').title=$('suggest').title=missingTarget;
+ }
  if(!data.capabilities?.read){message=null;return show()}
  if(mobile()&&!document.body.classList.contains('reading'))return;
  const key=readerIdentity(r);
@@ -250,7 +263,7 @@ function commands(){
   ['Drafts','',drafts],...Object.entries(views).map(([k,v])=>[v,'',()=>reset(k)]),
   ...Object.entries(categories).map(([k,v])=>[v,'',()=>reset('cat-'+k)]),
   ...data.accounts.map(a=>['Inbox · '+a.address,'',()=>reset(a.id)]),
-  ['Refresh from Dayfold','',()=>$('sync').click()],
+  [globalThis.dayfoldDevice?'Get Mail':'Refresh from Dayfold','',()=>$('sync').click()],
   ['Appearance','',()=>openSettings('appearance')],['Settings','⌘ ,',()=>openSettings()],
   ['Mail accounts','',openConnectionsSettings],['Keyboard shortcuts','?',help]];
  if(current()&&(!mobile()||document.body.classList.contains('reading'))){

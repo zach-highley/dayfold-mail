@@ -41,7 +41,7 @@ const reading=(()=>{
    }
   }catch(error){
    lastVersion='';
-   if(!automatic)notice(error.message==='409'?'Changed on another device. Refreshing…':'Couldn’t verify read status.');
+   if(!automatic)notice(error.message==='409'?(globalThis.dayfoldDevice?'Message changed. Refreshing…':'Changed on another device. Refreshing…'):'Couldn’t verify read status.');
   }finally{
    if(!automatic)busy=false;
    if(!lastVersion)load(true);

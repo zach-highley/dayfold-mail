@@ -1,6 +1,14 @@
 # Connect your accounts
 
-Dayfold runs a private server for one person. Open Settings → Mail accounts to see sync progress and sending access for each address. Anyone with access to this server can read your mail. Use a single-user computer you trust.
+## On a Mac, iPhone or iPad
+
+Open the [Apple app](apple/README.md) and choose your email provider. Connect iCloud Mail, Fastmail or another supported IMAP account with a dedicated app password. Google opens the provider’s sign-in window in builds with a [native Gmail client](apple/GOOGLE.md). Your login, drafts and filing choices stay on this device. Sending is optional for each address.
+
+If you already use a Dayfold server, choose **Use a Dayfold server** instead. An existing HTTPS installation may offer **Settings → Mail accounts → Connect another device**. Join the same private network before opening a setup link. Check the address in the app and confirm only if you recognize the server. The link supplies no credentials.
+
+## Set up a private server
+
+The steps below are for sharing one person's Inbox across devices. Open Settings → Mail accounts to see sync progress and sending access for each address. Anyone with access to this server can read your mail. Use a single-user computer you trust.
 
 ## Choose where to keep sign-ins
 

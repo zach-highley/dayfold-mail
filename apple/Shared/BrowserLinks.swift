@@ -6,6 +6,7 @@ final class BrowserLinks: NSObject, ObservableObject, WKScriptMessageHandler {
     private let origin: ServerOrigin
     private weak var webView: WKWebView?
     @Published var selection: BrowserAddress?
+    @Published var pairing: SetupCode?
     @Published private(set) var checking = false
     @Published private(set) var failure: String?
 
@@ -40,10 +41,14 @@ final class BrowserLinks: NSObject, ObservableObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let frame = message.frameInfo, source = frame.securityOrigin
         guard let webView, webView === message.webView, !webView.isLoading, webView.window != nil,
-              selection == nil, let raw = message.body as? String,
+              selection == nil, pairing == nil, let raw = message.body as? String,
               origin.allowsMainFrame(frame.isMainFrame, request: frame.request.url, page: webView.url,
                                      scheme: source.protocol, host: source.host, port: source.port) else { return }
-        if raw == "/#connections", let settings = URL(string: origin.authority + "/#connections") {
+        if !origin.isDevice, raw == "/connect" {
+            pairing = SetupCode(origin)
+            return
+        }
+        if !origin.isDevice, raw == "/#connections", let settings = URL(string: origin.authority + "/#connections") {
             // A fixed, relative account-setup action on the user's own server.
             open(settings)
             return
@@ -55,6 +60,7 @@ final class BrowserLinks: NSObject, ObservableObject, WKScriptMessageHandler {
 
     func cancel() {
         selection = nil
+        pairing = nil
         checking = false
         failure = nil
     }
@@ -100,6 +106,9 @@ struct BrowserPrompt: View {
         Color.clear.frame(width: 0, height: 0)
             .sheet(item: $links.selection) { link in
                 BrowserSheet(links: links, link: link)
+            }
+            .sheet(item: $links.pairing) { code in
+                SetupCodeSheet(code:code)
             }
     }
 }

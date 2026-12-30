@@ -4,6 +4,14 @@ import Foundation
 struct ServerOrigin: Equatable {
     let url: URL
     let authority: String
+    // Only an explicitly chosen device account gets the signed, bundled UI.
+    // No URL, preferences string or setup link may select this private scheme.
+    private init() {
+        authority = "dayfold-inbox://device"
+        url = URL(string: authority + "/")!
+    }
+    static let device = ServerOrigin()
+    var isDevice: Bool { self == Self.device }
 
     init?(_ input: String) {
         let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -47,6 +55,7 @@ struct ServerOrigin: Equatable {
     func allows(_ url: URL?) -> Bool {
         guard let url, url.scheme == self.url.scheme, url.host == self.url.host,
               url.user == nil, url.password == nil else { return false }
+        if isDevice { return url.port == nil && url.absoluteString.hasPrefix(authority + "/") }
         let standard = url.scheme == "https" ? 443 : 80
         return (url.port ?? standard) == (self.url.port ?? standard)
     }
@@ -68,7 +77,7 @@ struct ServerOrigin: Equatable {
     }
 
     func allowsBlob(_ url: URL?) -> Bool {
-        guard let url, url.scheme == "blob" else { return false }
+        guard !isDevice, let url, url.scheme == "blob" else { return false }
         return allows(URL(string: String(url.absoluteString.dropFirst(5))))
     }
 

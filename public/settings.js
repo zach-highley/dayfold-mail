@@ -185,7 +185,7 @@ async function accountPage({content,error,live,commit}){
  const mount=content.firstChild;
  if(data?.senderPreference&&globalThis.outgoingSender&&typeof mailSettings!=='undefined')
    mailSettings.sender(content,commit,live);
- if(globalThis.dayfoldAppearance?.openServerSettings){
+ if(!globalThis.dayfoldDevice&&globalThis.dayfoldAppearance?.openServerSettings){
   content.insertAdjacentHTML('afterbegin',group('<button id="serverSettings" class="pref-row">Server settings'+icon('left')+'</button>'));
   $('serverSettings').onclick=async()=>{
    try{await deadline(dayfoldAppearance.openServerSettings());if(live())$('dialog').close()}
@@ -237,7 +237,8 @@ async function appearancePage({content,commit,live,error}){
   '</fieldset>'+caption('Automatic uses Harbor in light mode and Nightshift in dark mode. Your choice is saved '+(globalThis.dayfoldAppearance?'on this device.':'in this browser.'));
  if(options){
   content.insertAdjacentHTML('beforeend',heading('Little details')+group(toggle('seasonal','Seasonal greetings & artwork',options.seasonal))+
-   caption('A small illustration for holidays in the sidebar and Daily Brief. This setting syncs across devices. Nothing is added to your mail.'));
+   caption(globalThis.dayfoldDevice?'Show a small holiday illustration in the sidebar and Daily Brief on this device. Nothing is added to your mail.':
+    'A small illustration for holidays in the sidebar and Daily Brief. This setting syncs across devices. Nothing is added to your mail.'));
   displayToggle(options,'seasonal',commit,live);
  }
  if(!ready)error('Couldn’t read the saved appearance.');
@@ -300,10 +301,13 @@ async function inboxPage({content,commit,go,live}){
   '<button id="undoDelivery" hidden>Undo last filter change</button>'+
   (data?.flagging&&typeof mailSettings!=='undefined'?mailSettings.flags():'')+
   (options?heading('Reading')+group(toggle('markOpened','Mark opened mail as read',options.markOpened))+
-   caption('Only after you open a message in Dayfold. Changes sync across your devices and leave your original mailbox alone.'):'')+
+   caption(globalThis.dayfoldDevice?'Only after you open a message. Read marks stay on this device and leave your original mailbox alone.':
+    'Only after you open a message in Dayfold. Changes sync across your devices and leave your original mailbox alone.'):'')+
   heading('Older mail')+group(toggle('clean','Automatic cleanup',preferences.cleanup)+
   '<button class="pref-row" id="history">Review and undo cleanup'+icon('left')+'</button>')+
-  caption('When enabled, eligible read promotions over 30 days old move to Archive in Dayfold. Review each change in cleanup history.');
+  caption(globalThis.dayfoldDevice?
+   'Automatic cleanup moves eligible read Gmail promotions older than 30 days to Archive on this device. Only recent Inbox messages loaded here are checked. iCloud and other IMAP mail stay out of automatic cleanup. You can archive any message yourself.':
+   'When enabled, eligible read promotions over 30 days old move to Archive in Dayfold. Review each change in cleanup history.');
  const selects=[...content.querySelectorAll('[data-delivery]')];
  function update(){
   for(const el of selects){
@@ -363,7 +367,7 @@ async function historyPage({content,commit,live}){
 }
 async function privacyPage({content,commit,live,error}){
  await deviceStatus();
- const legacy=!globalThis.dayfoldAI;
+ const legacy=!globalThis.dayfoldAI&&!globalThis.dayfoldDevice;
  let settings;
  if(legacy)try{settings=await deadline(api('settings'))}
  catch(e){if(e?.message!=='428')error('Couldn’t check the server assistant.')}
@@ -379,7 +383,8 @@ async function privacyPage({content,commit,live,error}){
   heading('Your mail')+group('<div class="pref-row">Flags and categories<small>Dayfold only</small></div>'+
    '<div class="pref-row">Provider read status<small>Unchanged</small></div>'+
    '<div class="pref-row">Sending<small>Requires confirmation</small></div>')+
-  caption('Your server stores previews, drafts, attached files and choices. Full messages load on demand. Loading outside pictures can tell the sender you opened a message.')+
+  caption(globalThis.dayfoldDevice?'Account credentials stay in Keychain. Dayfold saves drafts, attached files and your choices on this device. Full messages load on demand. Loading outside pictures can tell the sender you opened a message.':
+    'Your server stores previews, drafts, attached files and choices. Full messages load on demand. Loading outside pictures can tell the sender you opened a message.')+
   (legacy||globalThis.dayfoldExternalLinks?group(['Privacy','Support'].map(title=>
    '<a class="pref-row resource-link" href="https://zach-highley.github.io/dayfold-mail/'+title.toLowerCase()+'.html" target="_blank" rel="noreferrer noopener" referrerpolicy="no-referrer">'+title+'<span aria-hidden="true">↗</span></a>').join('')):'');
  if($('serverAI'))serverToggle($('serverAI'),'ai',commit);

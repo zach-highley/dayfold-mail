@@ -1,5 +1,5 @@
 'use strict';
-// These preferences belong to the same Dayfold server as the current Inbox.
+// These preferences belong to the same store as the current Inbox.
 // A write requires the version that the person saw on opening Settings.
 const mailSettings=(()=>{
  function bind(el,action,key,commit,live){
@@ -56,7 +56,7 @@ const mailSettings=(()=>{
   const review=auto.length?'<button id="reviewFlags" class="pref-row">Review automatic flags <small>'+
     count(auto)+'</small>'+icon('left')+'</button>':'';
   return heading('Flagged')+group(toggle('autoFlags','Automatic flags',data.flagging.enabled)+review)+
-   caption('Dayfold checks recent English previews for account risks, failed payments, travel changes and short deadlines. Turning this off leaves existing flags in place.');
+   caption((globalThis.dayfoldDevice?'This device':'Dayfold')+' checks recent English previews for account risks, failed payments, travel changes and short deadlines. Turning this off leaves existing flags in place.');
  }
  function bindFlags(commit,live){
   bind($('autoFlags'),'flagging','enabled',commit,live);

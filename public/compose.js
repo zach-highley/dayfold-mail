@@ -1,5 +1,10 @@
 'use strict';
 async function api(action,value={},background=false){
+ if(globalThis.dayfoldDevice||globalThis.location?.protocol==='dayfold-inbox:'){
+   const res=await dayfoldDevice.request(action,value);
+   if(!res.ok)throw Error(res.status);
+   return res.json();
+ }
  const body=JSON.stringify(value);
  const options={method:'POST',headers:{'X-Inbox':'1','Content-Type':'application/json'},body};
  if(['save','draftFile','review'].includes(action)){
@@ -10,6 +15,9 @@ async function api(action,value={},background=false){
  if(res.status===401&&data?.isolated)location.replace('/');
  if(!res.ok)throw Error(res.status);
  return res.json();
+}
+function draftID(){
+ return globalThis.dayfoldDevice&&!crypto.randomUUID?dayfoldDevice.uuid():crypto.randomUUID();
 }
 const composeFields=['from','to','cc','bcc','subject','text'];
 const composeLabels={from:'From',to:'To',cc:'Cc',bcc:'Bcc',subject:'Subject'};
@@ -114,8 +122,8 @@ function compose(initial={},local){
    }
    update();
  }
- const rich=()=>!!account()&&data.richSenders?.includes(account().id)===true&&
-   (!data.senders||data.senders.includes(account().id));
+ const rich=()=>!!account()&&(globalThis.dayfoldDevice?data.draftAccounts?.includes(account().id)===true:
+   data.richSenders?.includes(account().id)===true&&(!data.senders||data.senders.includes(account().id)));
  const target=()=>rich()&&data.items.some(r=>r.id===thread&&r.account===account().id&&r.header&&r.subject&&
    (fields.subject.value===r.subject||fields.subject.value==='Re: '+r.subject));
  const detach=$('detachReply');
@@ -128,8 +136,9 @@ function compose(initial={},local){
    if(threaded())raw.replyId=thread;
    return raw;
  };
- let id=initial.id||crypto.randomUUID(),rev=initial.rev||0;
+ let id=initial.id||draftID(),rev=initial.rev||0;
  let timer,pending,finishing=false,conflict=false,failed=false,background=false,copyError=false;
+ let formatProblem=false;
  const files=composeFiles.mount(initial.attachments||[],()=>({id,rev}),changed,update,local);
  let hadFiles=!!files.count;
  const stamp=(body,selection)=>JSON.stringify([body,selection.key]);
@@ -152,7 +161,8 @@ function compose(initial={},local){
    files.lock(finishing,allowed);
    for(const option of fields.from.options){
     const a=data?.accounts.find(a=>a.address===option.value);
-    option.disabled=!a||!!files.count&&!data?.richSenders?.includes(a.id);
+    const canAttach=globalThis.dayfoldDevice?data?.draftAccounts:data?.richSenders;
+    option.disabled=!a||!!files.count&&!canAttach?.includes(a.id);
    }
    fields.from.disabled=busy;
    dismiss.disabled=busy;copies.disabled=finishing;
@@ -165,11 +175,13 @@ function compose(initial={},local){
    status.textContent=note||(pending?'Saving…':dirty()?'Unsaved changes':saved?'Draft saved':'');
    threadInfo.textContent=missing?'The original thread is unavailable. Keep the draft or switch to a new message.':threaded()?'Reply threading requested.':initial.replyId?'This will be sent as a new message.':'';
    problem.textContent=outside?'Only the TEST addresses above can receive mail here.':copyError?'A saved file is unavailable at this revision. Keep this draft open. Remove the unavailable file only if you want to save without it.':
-    conflict?'Changed on another device. Save your edits as a separate draft.':
-    failed?'Not saved. Check your connection and retry.':
+    conflict?(globalThis.dayfoldDevice?'Draft changed. Save your edits as a separate draft.':'Changed on another device. Save your edits as a separate draft.'):
+    failed?(globalThis.dayfoldDevice?'Couldn’t save on this device. Retry before closing.':'Not saved. Check your connection and retry.'):
     unsupported()?'Choose a sender that supports files or remove the attachments.':
     !sender?'Choose a From account to save or send.':
-    !enabled?'Sending is off for this account.':!allowed?'To attach files, connect this account directly.':'';
+    !enabled?(globalThis.dayfoldDevice&&allowed?'Save a draft now. Reconnect before sending.':'Sending is off for this account.'):
+    formatProblem?'Remove hidden characters from the subject or file names and include visible message text.':
+    !allowed?(globalThis.dayfoldDevice?'Files unavailable for this sender.':'To attach files, connect this account directly.'):'';
  }
  // Snapshot the fields and the exact file objects together. A slow receipt can
  // assign handles to the submitted objects only, never to a newly selected file.
@@ -197,6 +209,7 @@ function compose(initial={},local){
  }
  function changed(){
    clearTimeout(timer);
+   formatProblem=false;
    discardChoice.hidden=true;
    if(!files.count)copyError=false;
    if(!conflict){
@@ -230,7 +243,7 @@ function compose(initial={},local){
    if(conflict){
      try{await files.copy()}
      catch{copyError=true;lock(false);return}
-     id=crypto.randomUUID();rev=0;saved=null;conflict=false;copyError=false;hadFiles=false;
+     id=draftID();rev=0;saved=null;conflict=false;copyError=false;hadFiles=false;
    }
    failed=false;
    if(!await flush(action!=='close'&&action!=='accounts')){
@@ -240,7 +253,7 @@ function compose(initial={},local){
    if(action!=='review'){
      close();
      if(action==='accounts')openConnectionsSettings();
-     else if(saved)notice('Draft saved');
+     else if(saved)notice(globalThis.dayfoldDevice?'Draft saved on this device':'Draft saved');
      return;
    }
    update('Preparing review…');
@@ -252,7 +265,9 @@ function compose(initial={},local){
      stop();reviewSend(receipt,{...draft,attachments:receipt.body.attachments||[]},files.items);
    }catch(e){
      conflict=e.message==='409';
+     formatProblem=!!globalThis.dayfoldDevice&&e.message==='422';
      lock(false);
+     if(formatProblem)return;
      update(e.message==='400'?'Check addresses, subject and message. Enter each address once.':
        e.message==='receipt'?'Review differs from this draft. Reopen the saved draft.':
        'Draft saved. Review unavailable. Check sync and try again.');
@@ -353,7 +368,7 @@ async function drafts(){
  try{
   const rows=await api('drafts');
   if($('dialog').open)return;
-  const d=modal('Drafts',rows.length?rows.map((r,i)=>'<button data-draft="'+i+'"><span class="clip">'+esc(r.subject||'(No subject)')+
+  const d=modal(globalThis.dayfoldDevice?'Drafts on this device':'Drafts',rows.length?rows.map((r,i)=>'<button data-draft="'+i+'"><span class="clip">'+esc(r.subject||'(No subject)')+
    '<small class="draft-owner">'+esc(r.from)+'</small></span>'+(r.attachments?.length?composeFiles.clip:'')+'<span class="meta">'+
    (r.state==='draft'?'Edit':data.isolated?'Check Inbox':'Check Sent')+'</span></button>').join(''):'<p>No drafts.</p>');
   d.onclick=e=>{const b=e.target.closest('[data-draft]');if(!b)return;

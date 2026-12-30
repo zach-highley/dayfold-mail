@@ -28,27 +28,34 @@ const composeFiles=(()=>{
  function matches(local,received){
   return metadata(received)&&local.length===received.length&&local.every((f,i)=>same(f,received[i]));
  }
- async function digest(bytes){
+ async function digest(bytes,base64){
+  if(globalThis.dayfoldDevice&&!crypto.subtle?.digest){
+   const {hex}=await api('digest',{base64});
+   if(typeof hex!=='string'||!/^[a-f0-9]{64}$/.test(hex))throw Error();
+   return hex;
+  }
   const sum=await crypto.subtle.digest('SHA-256',bytes);
   return Array.from(new Uint8Array(sum),x=>x.toString(16).padStart(2,'0')).join('');
  }
  async function read(file){
   const bytes=new Uint8Array(await file.arrayBuffer()),chunks=[];
   for(let n=0;n<bytes.length;n+=32768)chunks.push(String.fromCharCode(...bytes.subarray(n,n+32768)));
-  return {name:file.name,size:bytes.length,type:mime(file.type),digest:await digest(bytes),base64:btoa(chunks.join(''))};
+  const base64=btoa(chunks.join(''));
+  return {name:file.name,size:bytes.length,type:mime(file.type),digest:await digest(bytes,base64),base64};
  }
  async function bytesOf(file,{id,rev}){
   if(typeof file.base64==='string')return file.base64;
   const result=await api('draftFile',{id,rev,file:file.id});
   if(result.name!==file.name||typeof result.base64!=='string'||result.base64.length!==Math.ceil(file.size/3)*4)throw Error();
   const bytes=Uint8Array.from(atob(result.base64),c=>c.charCodeAt(0));
-  if(bytes.length!==file.size||await digest(bytes)!==file.digest)throw Error();
+  if(bytes.length!==file.size||await digest(bytes,result.base64)!==file.digest)throw Error();
   return result.base64;
  }
  async function saveAs(file,draft,status){
   try{
    const raw=await bytesOf(file,draft);
    if(!status.isConnected||!status.closest('dialog[open]'))return;
+   if(globalThis.dayfoldDevice)return await dayfoldDevice.exportFile(file.name,raw);
    const blob=new Blob([Uint8Array.from(atob(raw),c=>c.charCodeAt(0))],{type:'application/octet-stream'});
    const a=document.createElement('a');
    a.href=URL.createObjectURL(blob);a.download=file.name;a.click();

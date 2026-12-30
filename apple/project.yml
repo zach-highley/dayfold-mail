@@ -8,16 +8,62 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "3"
+    CURRENT_PROJECT_VERSION: "4"
     PRODUCT_NAME: Dayfold
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_OBJC_BRIDGING_HEADER: Shared/InboxBridge.h
+    HEADER_SEARCH_PATHS: "$(inherited) $(SDKROOT)/usr/include/libxml2"
+    OTHER_LDFLAGS: "$(inherited) -lxml2 -lsqlite3"
     CODE_SIGN_STYLE: Automatic
 targets:
   Dayfold-iOS:
     type: application
     platform: iOS
-    sources: [Shared]
+    sources: &mailSources
+      - path: Shared
+        excludes: ["**/*.js"]
+      - path: Shared/Engine/DeviceRuntime.js
+        buildPhase: resources
+      - path: Shared/Engine/DevicePolicy.js
+        buildPhase: resources
+      - path: Shared/Device/DeviceUI.js
+        buildPhase: resources
+      - path: ../public
+        type: folder
+        buildPhase: resources
+      - path: ../assistant.cjs
+        buildPhase: resources
+      - path: ../auto-flag.cjs
+        buildPhase: resources
+      - path: ../categories.cjs
+        buildPhase: resources
+      - path: ../choices.cjs
+        buildPhase: resources
+      - path: ../delivery.cjs
+        buildPhase: resources
+      - path: ../delivery-rules.cjs
+        buildPhase: resources
+      - path: ../draft-files.cjs
+        buildPhase: resources
+      - path: ../facets.cjs
+        buildPhase: resources
+      - path: ../flag-store.cjs
+        buildPhase: resources
+      - path: ../flagging.cjs
+        buildPhase: resources
+      - path: ../mail.cjs
+        buildPhase: resources
+      - path: ../mail-rules.cjs
+        buildPhase: resources
+      - path: ../preferences.cjs
+        buildPhase: resources
+      - path: ../snapshot.cjs
+        buildPhase: resources
+      - path: ../sorting.cjs
+        buildPhase: resources
+      - path: ../trips.cjs
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.dayfold.mail
@@ -26,6 +72,10 @@ targets:
       path: Generated/iOS-Info.plist
       properties:
         CFBundleDisplayName: Dayfold
+        CFBundleURLTypes:
+          - CFBundleURLName: org.dayfold.mail.setup
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [dayfold]
         ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -43,7 +93,7 @@ targets:
   Dayfold-macOS:
     type: application
     platform: macOS
-    sources: [Shared]
+    sources: *mailSources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.dayfold.mail
@@ -52,6 +102,10 @@ targets:
       path: Generated/macOS-Info.plist
       properties:
         CFBundleDisplayName: Dayfold
+        CFBundleURLTypes:
+          - CFBundleURLName: org.dayfold.mail.setup
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [dayfold]
         ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

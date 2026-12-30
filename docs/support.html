@@ -29,16 +29,23 @@
     <div class="copy">
       <p class="lead">Need a hand with Dayfold? Email <a href="mailto:support@zhighley.com?subject=Dayfold%20Mail%20support">support@zhighley.com</a>.</p>
       <p>Include your device, app version and the steps that led to the problem. Leave out private mail, account details, screenshots of your inbox, passwords and logs.</p>
-      <p>Your personal mailbox runs on a server you control. We can help with setup, but we cannot see your mail, reset your provider password or retrieve a lost draft.</p>
+      <p>Your provider hosts your mail. Support can help with setup. We cannot read your messages, reset a provider password or recover a draft from your device.</p>
       <section>
-        <h2>Start with a connection</h2>
+        <h2>Add a mail account</h2>
+        <p>On iPhone, iPad or Mac choose iCloud Mail, Fastmail or Other Mail Account. Use a dedicated mail password. For iCloud, <a href="https://support.apple.com/en-us/102654">create an app-specific password</a> and enter it with the dashes. Keep your regular Apple password private.</p>
+        <p>When the app offers Google, choose an account in Google’s sign-in window. If Google is missing, this build requires a Dayfold server for Gmail. Outlook.com sign-in is unavailable. Do not enter a Google or Microsoft password in the Other Mail form.</p>
+        <p>Choose Settings → Mail accounts → Manage accounts to add another address, reconnect or allow sending. If the app asks for a server address on first launch, check for a newer signed build. See the <a href="https://github.com/zach-highley/dayfold-mail/blob/main/apple/README.md">Apple guide</a>.</p>
+      </section>
+      <section>
+        <h2>Use one Inbox across devices</h2>
         <p>Run the <a href="https://github.com/zach-highley/dayfold-mail#quick-start">server</a> on a trusted computer. Open Settings → Mail accounts there. For Gmail use the exact callback address shown in setup. For iCloud use an Apple app-specific password. See <a href="https://github.com/zach-highley/dayfold-mail/blob/main/SETUP.md">account setup</a>.</p>
-        <p>On a Mac, iPhone or iPad enter the server address supplied by your server operator. A phone needs a private HTTPS connection. The project website cannot host your inbox. Check the address and connect to the server’s private network before trying again. A sign-in page comes from your server operator.</p>
+        <p>On an existing private HTTPS connection, open Mail accounts and look for Connect another device. Scan the code or open the setup page on the new device and verify the address. You can also choose Use a Dayfold server and enter the address manually. Join the server’s private network first. The link shares no credentials.</p>
       </section>
       <section>
         <h2>Find a missing message</h2>
         <p>Check the last sync at the bottom of the list. Choose All Inboxes, clear Unread only and search for the sender. Check Archive and the message’s filter. In Settings → Inbox &amp; filters, choose Keep in Inbox to restore a filter. A flag protects a message until you archive it.</p>
-        <p>Refresh at the bottom of the list checks the latest copy on your Dayfold server. If the copy is stale, check your connection and the server. Open Mail accounts and choose Sync accounts where available. Dayfold syncs only messages still in the provider Inbox.</p>
+        <p>Get Mail checks direct accounts while you’re in the app. Dayfold shows up to 50 recent Gmail messages or 200 recent IMAP messages per account. A refused login requires a reconnect. Open Drafts to recover saved work while offline.</p>
+        <p>If you use a server, Refresh checks its latest copy. Open Mail accounts and choose Sync accounts where available. Only messages still in the provider’s Inbox can appear. Look in the provider’s own app for older mail and other folders.</p>
       </section>
       <section>
         <h2>Why was a message flagged?</h2>

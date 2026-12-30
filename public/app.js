@@ -1,5 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
+const localMail=!!globalThis.dayfoldDevice||globalThis.location?.protocol==='dayfold-inbox:';
 const icons={
  asks:'M5 17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-6 4v-4z M8 10h.1M12 10h.1M16 10h.1',
  archive:'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
@@ -52,6 +53,8 @@ const views={inbox:'All Inboxes',star:'Flagged',old:'30+ Days',clock:'Later',che
 const reasons={C:'Time-sensitive',S:'Account or service',P:'Partnership',B:'Billing',A:'Request',D:'Upcoming',attention:'Alert'};
 let data,all=[],rows=[],selected='',view='inbox',tab='All',onlyUnread=false,busy=false,loading=false,limit=65,failed=false;
 let undoTimer,lastVersion='';
+let deviceRefreshing=false,deviceChanged=false,refreshFailed=false;
+let failedAccounts=[];
 function match(r,k){
  if(k==='clock')return r.later>now();
  if(k==='check')return r.done;
@@ -87,11 +90,15 @@ function navigation(){
 function updateStatus(){
  if(!data)return;
  const age=Math.max(0,Math.floor((now()-data.at)/60));
- const stale=failed||age>=6||now()-data.indexTime>3600;
+ const partial=localMail&&data.failedAccounts?.length;
+ const stale=failed||refreshFailed||partial||(localMail&&data.offline)||age>=6||now()-data.indexTime>3600;
  $('warning').hidden=!stale;
- $('warning').textContent='Saved view · Snapshot '+full(data.at)+' · Source '+full(data.indexTime);
- $('sync').innerHTML=icon('refresh')+(stale?'Saved view · Retry':age<1?'Synced just now':'Synced '+(age<60?age+'m':Math.floor(age/60)+'h')+' ago');
- $('sync').title='Last snapshot '+full(data.at)+'. Refresh from Dayfold';
+ $('warning').textContent=localMail?(data.offline?'Inbox is offline. Your saved drafts are available.':
+  partial===data.accounts.length?'Mail couldn’t refresh. Check Mail accounts.':partial?'Some accounts couldn’t refresh. Check Mail accounts.':
+  'Showing mail from '+full(data.at)+'. Try again to check for new mail.'):'Saved view · Snapshot '+full(data.at)+' · Source '+full(data.indexTime);
+ $('sync').innerHTML=icon('refresh')+(deviceRefreshing?'Checking mail…':stale?'Saved view · Retry':age<1?'Synced just now':'Synced '+(age<60?age+'m':Math.floor(age/60)+'h')+' ago');
+ $('sync').title=localMail?'Get Mail':'Last snapshot '+full(data.at)+'. Refresh from Dayfold';
+ if(localMail)$('sync').disabled=deviceRefreshing;
 }
 function render(reset=false){
  if(!data)return;
@@ -236,8 +243,9 @@ async function change(r,patch,msg,undo=true){
  const update={...before,...patch};
  busy=true;
  try{
-  const res=await fetch('/api/choice',{method:'POST',headers:{'Content-Type':'application/json','X-Inbox':'1'},
-    body:JSON.stringify({id:r.id,rev:r.rev,...update})});
+  const payload={id:r.id,rev:r.rev,...update};
+  const res=localMail?await dayfoldDevice.request('choice',payload):await fetch('/api/choice',{
+    method:'POST',headers:{'Content-Type':'application/json','X-Inbox':'1'},body:JSON.stringify(payload)});
   if(!res.ok)throw Error(res.status);
   const i=rows.indexOf(r);Object.assign(r,update,{rev:r.rev+1});
   if(!r.star)delete r.autoFlag;
@@ -253,7 +261,7 @@ async function change(r,patch,msg,undo=true){
   render();
   if(advance&&!mobile())document.querySelector('.row.selected')?.scrollIntoView({block:'nearest'});
   const rev=r.rev;
-  notice(msg,undo?()=>{const target=all.find(x=>x.id===r.id);if(target?.rev===rev)change(target,before,'Undone',false);else notice('Changed on another device')}:null)
+  notice(msg,undo?()=>{const target=all.find(x=>x.id===r.id);if(target?.rev===rev)change(target,before,'Undone',false);else notice(localMail?'Message changed':'Changed on another device')}:null)
  }catch(e){notice(e.message==='409'?'Changed elsewhere. Refreshing…':'Couldn’t save. Check sync.');lastVersion=''}
  finally{busy=false;if(!lastVersion)load(true)}
 }
@@ -284,13 +292,19 @@ function clearInbox(setup=false){
  document.dispatchEvent(new Event('dayfold-inbox'));
  document.body.classList.remove('reading');
  const main=document.querySelector('main');
- main.classList.toggle('setup',setup);
+ main.classList.toggle('setup',setup||localMail);
  $('toast').hidden=true;
  for(const id of ['views','secondary','filters','accounts','reader','tabs','count','accountCount'])$(id).replaceChildren();
  for(const key of ['reply','replyAll','forward','prev','next','more','archive','star','compose','unread','today','drafts','search','commands'])$(key).disabled=true;
  $('sync').disabled=setup;
  $('warning').hidden=setup;$('warning').textContent=setup?'':'No current snapshot';
  $('sync').textContent='Try again';$('sync').removeAttribute('title');
+ if(localMail){
+  document.body.classList.remove('drawer');
+  $('search').value='';view='inbox';tab='All';onlyUnread=false;
+  deviceWelcome(setup);
+  return;
+ }
  if(!setup){
   $('rows').innerHTML='<p class="empty">Inbox unavailable. Check your connection and mail source.</p>';return;
  }
@@ -302,13 +316,49 @@ function clearInbox(setup=false){
   '<button id="connectAccount" class="primary">Connect an account</button></section>';
  $('connectAccount').onclick=openConnectionsSettings;
 }
+// A local snapshot read never initiates a provider refresh. Coalesce native
+// change notifications while the current read or a user action finishes.
+function deviceUpdate(){
+ deviceChanged=true;
+ lastVersion='';
+ if(!loading&&!busy&&!document.hidden)load(true);
+}
+if(localMail)document.addEventListener('dayfold-device-changed',()=>{
+ refreshFailed=false;
+ failedAccounts=[];
+ deviceUpdate();
+});
+async function getMail(){
+ if(deviceRefreshing)return;
+ deviceRefreshing=true;
+ if(data)updateStatus();
+ const retry=$('retryMail');
+ if(retry){retry.disabled=true;retry.textContent='Checking mail…'}
+ try{
+  const result=await api('refresh');
+  failedAccounts=result.failedAccounts||[];
+  refreshFailed=false;
+  deviceUpdate();
+ }catch{
+  refreshFailed=true;
+  // Even a failed read can revoke sending or leave an offline draft store.
+  if(localMail)deviceUpdate();
+  else if(data&&now()-data.at<86400)updateStatus();
+  else clearInbox(false);
+ }finally{
+  deviceRefreshing=false;
+  if(data)updateStatus();
+  else if(retry?.isConnected){retry.disabled=false;retry.textContent='Try again'}
+ }
+}
 async function load(force=false){
  if(loading||busy||document.hidden)return;
+ deviceChanged=false;
  loading=true;
  try{
   if(!force&&lastVersion){
    seasons.paint(data?.display?.seasonal!==false);
-   const head=await fetch('/api/status',{cache:'no-store'});
+   const head=localMail?await dayfoldDevice.request('status'):await fetch('/api/status',{cache:'no-store'});
    if(head.status===401&&data?.isolated){location.replace('/');return}
   if(head.status===428){clearInbox(true);return}
    if(!head.ok)throw Error();
@@ -318,12 +368,21 @@ async function load(force=false){
     failed=false;updateStatus();return;
    }
   }
-  const res=await fetch('/api/inbox',{headers:{'X-Inbox':'1'},cache:'no-store'});
+  const res=localMail?await dayfoldDevice.request('inbox'):await fetch('/api/inbox',{headers:{'X-Inbox':'1'},cache:'no-store'});
   if(res.status===401&&data?.isolated){location.replace('/');return}
   if(res.status===428){clearInbox(true);return}
   if(!res.ok)throw Error();
   const snapshot=await res.json();
   if(busy)return;
+  if(localMail){
+   // Legacy server snapshots may omit senders. On a device only explicit
+   // account IDs enable sending, threading and attachment controls.
+   const allowed=list=>Array.isArray(list)?list.filter(id=>snapshot.accounts.some(a=>a.id===id)):[];
+   snapshot.senders=allowed(snapshot.senders);
+   snapshot.richSenders=allowed(snapshot.richSenders).filter(id=>snapshot.senders.includes(id));
+   snapshot.draftAccounts=allowed(snapshot.draftAccounts??snapshot.richSenders);
+   snapshot.failedAccounts=allowed(snapshot.failedAccounts??failedAccounts);
+  }
   const choices=new Map(snapshot.choices.map(c=>[c.id,c]));
   const old=selected,scroll=$('reader').scrollTop;
   data=snapshot;failed=false;lastVersion=data.version;
@@ -344,7 +403,7 @@ async function load(force=false){
   failed=true;lastVersion='';
   if(data&&now()-data.at<86400)updateStatus();
   else if(!$('connectAccount'))clearInbox();
- }finally{loading=false}
+ }finally{loading=false;if(deviceChanged)deviceUpdate()}
 }
 $('rows').onscroll=()=>{let l=$('rows');if(l.scrollTop+l.clientHeight>=l.scrollHeight-350&&limit<rows.length){limit+=80;drawList()}};
 $('tabs').onclick=e=>{
@@ -360,7 +419,7 @@ $('unread').onclick=()=>{onlyUnread=!onlyUnread;render(true)};
 $('menu').onclick=()=>{reading.intent('');document.body.classList.add('drawer');$('closeMenu').focus()};
 $('closeMenu').onclick=$('shade').onclick=()=>{document.body.classList.remove('drawer');$('menu').focus()};
 $('search').oninput=()=>render(true);
-$('sync').onclick=()=>{load(true);if(globalThis.dayfoldAI)refreshAssistance()};
+$('sync').onclick=()=>{if(localMail)getMail();else load(true);if(globalThis.dayfoldAI)refreshAssistance()};
 $('back').onclick=()=>{reading.intent('');document.body.classList.remove('reading');document.querySelector('.row.selected')?.focus({preventScroll:true})};
 $('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);
 $('star').onclick=pin;

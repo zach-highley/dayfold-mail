@@ -26,7 +26,7 @@ struct ConnectionForm: View {
         if managed && initial.isEmpty { return "Your managed address is invalid. Contact your administrator." }
         if managed { return "Your organization manages this address." }
         if !initial.isEmpty { return "Reconnect or choose a different Dayfold server." }
-        return "Connect to a Dayfold server you trust. Your server handles your mail and account sign-ins."
+        return "Use the address of your own Dayfold server. Only connect if you trust it to handle your mail."
     }
 
     private var buttonTitle: String {
@@ -39,9 +39,9 @@ struct ConnectionForm: View {
         ScrollView {
             VStack(spacing: 22) {
                 Image("Fold").resizable().scaledToFit()
-                    .frame(maxWidth: initial.isEmpty ? 182 : 106).accessibilityHidden(true)
+                    .frame(maxWidth:106).accessibilityHidden(true)
                 VStack(spacing: 8) {
-                    Text(initial.isEmpty ? "Dayfold" : "Mail server")
+                    Text("Dayfold server")
                         .font(.system(.largeTitle, design: .serif, weight: .semibold))
                     Text(heading).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
@@ -76,6 +76,10 @@ struct ConnectionForm: View {
         .background(LinearGradient(colors: [.blue.opacity(0.09), .clear], startPoint: .top, endPoint: .bottom))
         .onDisappear { cancelProbe() }
         .onChange(of: draft) { _, _ in cancelProbe(); checked = nil }
+        #if os(iOS)
+        .toolbar(.visible,for:.navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         #if os(macOS)
         .frame(minWidth: 470, minHeight: 510, idealHeight: 640)
         #endif
@@ -94,7 +98,7 @@ struct ConnectionForm: View {
                 .autocorrectionDisabled()
                 .textFieldStyle(.plain)
                 .padding(14)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+                .background(.primary.opacity(0.075), in: RoundedRectangle(cornerRadius: 12))
                 .onSubmit { connect() }
             if !draft.isEmpty && ServerOrigin(draft) == nil {
                 Text("Use an HTTPS address and optional port. Leave out paths, passwords and query parameters.")

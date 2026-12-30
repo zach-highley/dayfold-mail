@@ -13,8 +13,76 @@ for (const style of ['style', 'terminal', 'paper', 'accounts', 'settings', 'comp
 const assistants = new Set(['preferences', 'settings', 'suggest', 'brief', 'history']);
 const clientActions = new Set(['message', 'drafts', 'draftFile', 'save', 'review', 'submit']);
 
+// Match DeviceLink's single, canonical spelling. Only the configured origin
+// enters this document, never an address from the incoming request.
+function setupPage(origin) {
+  const server = new URL(origin);
+  const name = server.hostname;
+  if (server.protocol !== 'https:' || server.origin !== origin || server.port === '0' ||
+      name.length > 253 || (name !== '[::1]' && !name.split('.').every(label =>
+        /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))) return null;
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Connect to Dayfold</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/connect.css">
+</head>
+<body>
+  <main>
+    <img src="/icon.png" alt="" width="88" height="88">
+    <h1>Connect to Dayfold</h1>
+    <p>Check that you recognize this server. You’ll confirm the address in the app.</p>
+    <section aria-labelledby="address">
+      <h2 id="address">Server address</h2>
+      <code tabindex="0">${origin}</code>
+    </section>
+    <a href="dayfold://connect?server=${encodeURIComponent(origin)}">Open in Dayfold</a>
+    <footer>
+      <h2>App didn’t open?</h2>
+      <p>Update Dayfold in TestFlight or the App Store, or copy the address above into the app’s server settings.</p>
+    </footer>
+  </main>
+</body>
+</html>`;
+}
+
+const setupStyles = `
+:root{color-scheme:light dark;--base:#f2f5fa;--panel:white;--text:#181b21;--secondary:#565b65;
+  --line:#dfe3eb;--accent:#0064d9;--button:white;--focus:#0054bb}
+@media(prefers-color-scheme:dark){
+  :root{--base:#111215;--panel:#1c1d21;--text:#f6f7fa;--secondary:#bbbfc8;
+    --line:#3a3c42;--accent:#75b7ff;--button:#091729;--focus:#9dcaff}}
+*{box-sizing:border-box}
+body{display:grid;place-items:center;margin:0;padding:clamp(12px,4vw,32px);min-height:100vh;
+  min-height:100svh;background:var(--base);color:var(--text);text-align:center;
+  font:100%/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+main{background:var(--panel);border:1px solid var(--line);border-radius:28px;width:min(100%,27rem);
+  min-width:0;overflow-wrap:anywhere;box-shadow:0 14px 40px #0b1d3d0a;padding:clamp(20px,6vw,36px)}
+img{display:block;margin:auto;border-radius:23%;box-shadow:0 6px 16px #10346820}
+h1{margin:22px 0 10px;font-size:clamp(1.55rem,7vw,2rem);letter-spacing:-.035em;line-height:1.12}
+p{margin:0;color:var(--secondary);text-wrap:pretty}
+section{margin:24px 0 14px;border-radius:14px;text-align:left;background:var(--base);padding:14px 16px}
+h2{margin:0 0 4px;font-size:.875rem;font-weight:600}
+section h2{color:var(--secondary);font-size:.8125rem}
+code{display:block;font:500 .95rem/1.4 ui-monospace,monospace;-webkit-user-select:all;user-select:all}
+a{display:block;text-decoration:none;padding:14px;border-radius:14px;
+  color:var(--button);background:var(--accent);font-weight:600}
+a:hover{filter:brightness(.93)}
+a:active{filter:brightness(.86)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+footer{border-top:1px solid var(--line);margin-top:26px;padding-top:20px;font-size:.875rem}
+@media(max-width:374px){section{padding:12px}code{font:500 .9375rem/1.4 -apple-system,system-ui,sans-serif}}
+@media(max-height:680px){img{width:60px;height:60px}h1{margin-top:14px}
+  section,footer{margin-top:16px}footer{padding-top:14px}}
+`;
+
 function handler({permitted, read, choices, origin, mail, assistant, filters, delivery, display, management, device = ip => ip}) {
   const authority = new URL(origin).host;
+  const setup = setupPage(origin);
   return async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -51,9 +119,18 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, de
         res.setHeader('Location', success ? '/#connections' : '/#connections-failed');
         return end(303);
       }
-      if ((req.url !== '/' && req.headers['sec-fetch-site'] &&
+      // A shared link can arrive via another site, only as a top-level
+      // navigation to the static setup document. Keep data routes unchanged.
+      const setupNavigation = setup && req.method === 'GET' && req.url === '/connect' &&
+        req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document';
+      if ((req.url !== '/' && !setupNavigation && req.headers['sec-fetch-site'] &&
            !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) ||
           (req.headers.origin && req.headers.origin !== origin)) return end(403);
+      if (req.url === '/connect' || req.url === '/connect.css') {
+        if (!setup || req.method !== 'GET') return end(404);
+        return req.url === '/connect' ? end(200, setup, 'text/html; charset=utf-8')
+          : end(200, setupStyles, 'text/css; charset=utf-8');
+      }
       // A new client can verify the server without requesting mail or
       // machine identifiers. Keep the same host and device checks as GET.
       if (req.url === '/' && ['HEAD', 'GET'].includes(req.method)) {
@@ -75,6 +152,7 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, de
         const {at, indexTime, accounts, senders, richSenders} = snapshot;
         const items = (filters ? filters.annotate(snapshot) : snapshot).items;
         return json({items, at, indexTime, accounts, version, senders, richSenders,
+          ...(setup && {canPair:true}),
           display: display?.read(), marks:display?.marks(ids),
           flagging: choices.flagging?.(), senderPreference: display?.senderPreference?.(),
           delivery: delivery?.read(), capabilities: mail?.capabilities, choices: choices.list(ids)});

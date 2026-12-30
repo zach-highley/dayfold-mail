@@ -16,13 +16,14 @@ final class IntelligenceBridge: NSObject, WKScriptMessageHandlerWithReply {
     private let appearanceKey = "DayfoldAppearance"
     private let themes = ["auto", "harbor", "nightshift", "paper"]
     static let key = "DayfoldIntelligenceOrigin"
+    private var permissionKey: String { origin.isDevice ? "DayfoldDeviceIntelligence" : Self.key }
 
     init(origin: ServerOrigin, defaults: UserDefaults = .standard) {
         self.origin = origin
         self.defaults = defaults
     }
 
-    private var enabled: Bool { defaults.string(forKey: Self.key) == origin.authority }
+    private var enabled: Bool { defaults.string(forKey: permissionKey) == origin.authority }
 
     private func status() -> [String: Any] {
         let reason = DeviceIntelligence.unavailableReason
@@ -33,7 +34,7 @@ final class IntelligenceBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard let reply = pending else { return }
         pending = nil
         if allowed && DeviceIntelligence.unavailableReason == nil {
-            defaults.set(origin.authority, forKey: Self.key)
+            defaults.set(origin.authority, forKey: permissionKey)
         }
         reply(status(), nil)
     }
@@ -71,7 +72,7 @@ final class IntelligenceBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(status(), nil)
         case "disable":
             cancel()
-            if enabled { defaults.removeObject(forKey: Self.key) }
+            if enabled { defaults.removeObject(forKey: permissionKey) }
             reply(status(), nil)
         case "enable":
             guard !enabled, DeviceIntelligence.unavailableReason == nil else { return reply(status(), nil) }

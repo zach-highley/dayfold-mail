@@ -78,7 +78,9 @@ final class MailControls: NSObject, WKScriptMessageHandler {
 
     static let action = """
     \(availability)
-    if (location.origin !== expected || location.pathname !== '/' || location.search ||
+    const local = expected === 'dayfold-inbox://device' &&
+      location.protocol === 'dayfold-inbox:' && location.host === 'device';
+    if ((!local && location.origin !== expected) || location.pathname !== '/' || location.search ||
         !available().includes(control)) return;
     document.body.classList.remove('drawer');
     document.getElementById(control).click();

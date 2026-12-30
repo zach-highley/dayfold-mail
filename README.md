@@ -1,6 +1,6 @@
 # Dayfold Mail
 
-One inbox for the accounts you already use. Dayfold is a self-hosted mail reader with a shared set of flags, drafts and automatic filters. The Mac, iPhone and iPad clients use the same server. Apple Intelligence can suggest categories, write a short brief and help you reply.
+One Inbox for the accounts you already use. Connect your mail on an iPhone, iPad or Mac. Use a private Dayfold server when you want one set of flags, filters and drafts across devices. Optional Apple Intelligence can suggest categories, prepare a brief and help you reply.
 
 [Explore the interface](https://zach-highley.github.io/dayfold-mail/) · [Support](https://zach-highley.github.io/dayfold-mail/support.html) · [Apple clients](apple/README.md) · [Privacy and security](SECURITY.md)
 
@@ -8,9 +8,13 @@ One inbox for the accounts you already use. Dayfold is a self-hosted mail reader
 
 ## Apple clients
 
-Install on a Mac, iPhone or iPad using the [Apple build guide](apple/README.md). Enter the address of the Dayfold server you trust. On a Mac, use ⌘R to reply, ⇧⌘R to reply to all, ⇧⌘F to forward and ⇧⌘N to check for mail. Press ⌘K for commands.
+Follow the [Apple build guide](apple/README.md). Choose iCloud Mail, Fastmail or Other Mail Account. Google appears in builds with a [registered native client](apple/GOOGLE.md). If your accounts are already on a server, choose **Use a Dayfold server**. Existing installations remember their server.
+
+On a Mac, use ⌘R to reply, ⇧⌘R to reply to all, ⇧⌘F to forward and ⇧⌘N to check for mail. Press ⌘K for commands.
 
 ## Quick start
+
+To use just one Apple device, start with the [account picker](apple/README.md#add-a-mail-account-on-this-device). The following steps are for a private server.
 
 Use a trusted, single-user machine with Node.js 22.24 or later and Python 3.11 or later. There are two ways to connect.
 
@@ -26,7 +30,7 @@ Open [Mail accounts](http://127.0.0.1:8811/#connections) on the same computer. S
 
 **Temporary accounts** need only Node and the Python standard library. Run `node --no-warnings server.cjs` without options in a foreground terminal and follow the Google or IMAP prompts. Authorizations and passwords for this mode last only until the process stops. The two modes share your local drafts and choices.
 
-Keep the terminal open. To stop the server, press Control+C. The included server listens on IPv4 loopback. Your phone needs a [separately secured HTTPS deployment](apple/README.md). Never expose the loopback listener through a port forward or a public proxy.
+Keep the terminal open. To stop the server, press Control+C. The included server listens on IPv4 loopback. Connecting your phone to this server requires a [secured HTTPS deployment](apple/README.md). Never expose the loopback listener through a port forward or a public proxy.
 
 ## Find your mail
 
@@ -34,11 +38,11 @@ Keep the terminal open. To stop the server, press Control+C. The included server
 
 A filter can include a message you archived. Flagging it there keeps it in Archive. Use **Move to Inbox** when you want it back. Changes and refreshes preserve your position in an open message while its source and permissions stay the same.
 
-**Automatic flags** start on. A rule on your server can flag a recent account risk, failed or overdue payment, travel disruption or request with a short deadline. It checks English subjects and previews from the past seven days. Relative deadlines use elapsed time. A flag can be wrong and never verifies a sender. The provider’s Important label alone cannot add one. Press **F** to clear a Dayfold flag. Your choice sticks. For provider flags, use your original mailbox.
+**Automatic flags** start on. Dayfold can flag a recent account risk, failed or overdue payment, travel disruption or request with a short deadline. It checks English subjects and previews from the past seven days. Relative deadlines use elapsed time. A flag can be wrong and never verifies a sender. The provider’s Important label alone cannot add one. Press **F** to clear a Dayfold flag. Your choice sticks. For provider flags, use your original mailbox.
 
 Open **Settings → Inbox & filters** to review automatic flags or turn off new ones. Existing flags remain. Search for `is:auto-flagged` to see them across categories. In **30+ Days**, **Routine only** shows current cleanup candidates. It can be empty even when there is plenty of older mail.
 
-A message belongs to one main filter. **Needs a Reply** and **Flagged** work across all filters. Change a category beneath the subject or use **More** to add a request, mark one answered or return to automatic detection. Corrections sync across your devices. English rules use the available sender, subject and preview. Predictions may miss a request or a trip.
+A message belongs to one main filter. **Needs a Reply** and **Flagged** work across all filters. Change a category beneath the subject or use **More** to add a request, mark one answered or return to automatic detection. A shared server syncs your corrections across its devices. English rules use the available sender, subject and preview. Predictions may miss a request or a trip.
 
 | Filter | What lands here |
 | --- | --- |
@@ -86,20 +90,20 @@ Opening a message preserves its provider read status. Dayfold marks it read afte
 
 Reply All needs a complete set of visible recipients and excludes your own addresses. Direct accounts that allow sending support up to five files totaling 8 MiB. The final review shows the recipients, body and files. A reply can request threading when the original message and sender still match. A forward starts as text without files. Attach anything you want to include.
 
-In **All Inboxes**, new messages start from the first account that allows sending. Choose a different default in **Settings → Mail accounts**. The choice syncs across devices. A mailbox you open takes precedence. Replies and forwards start with the account that received the original. A disconnected sender requires a deliberate choice. An interrupted send review needs a fresh check.
+In **All Inboxes**, new messages start from the first account that allows sending. Choose a different default in **Settings → Mail accounts**. The choice stays on this device or syncs through your server. A mailbox you open takes precedence. Replies and forwards start with the account that received the original. A disconnected sender requires a deliberate choice. An interrupted send review needs a fresh check.
 
 Type part of a name or address in To, Cc or Bcc. Dayfold searches the accounts and senders already available in this Inbox on this device. It skips recipients already included in any field. Check the full address, then click, tap or use the arrow keys and Return. No address book upload or external lookup is involved. To switch inboxes, press **⌘K** and type an account address.
 
-Dayfold currently syncs the provider Inbox. Drafts and Archive are local to Dayfold. Provider Sent, Drafts and Archive folders are outside this release. Keep provider access available.
+Dayfold currently syncs the provider Inbox. The Apple apps check up to 50 recent Gmail or 200 recent IMAP messages per account while active. Drafts and Archive are local to Dayfold. Provider Sent, Drafts and Archive folders are outside this release. Keep provider access available.
 
 ## Settings
 
 - **Mail accounts** shows connection and sending status. See [Connecting accounts](SETUP.md).
-- **Appearance** follows the device. Harbor is light, Nightshift is dark, and Paper is an optional warmer view. Seasonal artwork in the sidebar and brief is on by default. Its switch syncs across devices. It never changes your mail.
+- **Appearance** follows the device. Harbor is light, Nightshift is dark, and Paper is an optional warmer view. Seasonal artwork in the sidebar and brief is on by default. The switch applies locally or to your shared server. It never changes your mail.
 - **Inbox & filters** includes optional automatic cleanup. When enabled, only eligible, previously untouched, read promotions more than 30 days old move to Archive in Dayfold. Flags, important mail, replies, uncertain cases and personal category corrections are protected. Review the change history here to undo individual moves.
-- **AI & privacy** contains the Apple Intelligence beta switch on supported Apple devices. The app asks for confirmation on that device. Each brief uses up to 12 recent previews. A draft reply uses one. During foreground sync, the model can fill gaps in recent categories. The server receives the chosen category. A draft you save goes to your server. A refusal or an unavailable model leaves mail in place. There is no cloud AI fallback.
+- **AI & privacy** contains the Apple Intelligence beta switch on supported Apple devices. The app asks for confirmation on that device. Each brief uses up to 12 recent previews. A draft reply uses one. During foreground sync, the model can fill gaps in recent categories. Categories and drafts stay on the device for direct accounts and sync through the server for shared accounts. A refusal or an unavailable model leaves mail in place. There is no cloud AI fallback.
 
-Review every reply, including the sender, recipients and any claims in suggested text. Sending always requires a second, explicit confirmation. If you lose the receipt, check Sent and Outbox before composing another copy. The server never retries an uncertain submission.
+Review every reply, including the sender, recipients and any claims in suggested text. Sending always requires a second, explicit confirmation. If you lose the receipt, check Sent and Outbox before composing another copy. Dayfold never retries an uncertain submission.
 
 ## Agents and tests
 
