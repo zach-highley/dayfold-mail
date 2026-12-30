@@ -1,6 +1,8 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const icons={
+ asks:'M5 17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-6 4v-4z M8 10h.1M12 10h.1M16 10h.1',
+ archive:'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
  calendar:'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 17h2',
  draft:'M6 2h8l5 5v15H6z M14 2v6h5 M9 12h6 M9 16h4',
  command:'M9 9h6v6H9zM9 9H6a3 3 0 1 1 3-3v3m6 0V6a3 3 0 1 1 3 3h-3m0 6h3a3 3 0 1 1-3 3v-3m-6 0v3a3 3 0 1 1-3-3z',
@@ -43,10 +45,10 @@ const fmt=(t,options)=>new Date(t*1000).toLocaleString(undefined,options);
 const today=t=>new Date(t*1000).toDateString()===new Date().toDateString();
 const when=t=>fmt(t,today(t)?{hour:'numeric',minute:'2-digit'}:{month:'short',day:'numeric'});
 const full=t=>fmt(t,{dateStyle:'medium',timeStyle:'short'});
-const focus=r=>due(r)||pinned(r)||(r.priority&&r.time>now()-7*86400);
+const focus=r=>r.needsReply||due(r)||pinned(r)||(r.priority&&r.time>now()-7*86400);
 const due=r=>r.later>0&&r.later<=now();
 const pinned=r=>r.star||r.flagged;
-const views={inbox:'All Inboxes',star:'Flagged',old:'30+ Days',clock:'Later',check:'Done'};
+const views={inbox:'All Inboxes',star:'Flagged',old:'30+ Days',clock:'Later',check:'Archive',asks:'Needs a Reply'};
 const reasons={C:'Time-sensitive',S:'Account or service',P:'Partnership',B:'Billing',A:'Request',D:'Upcoming',attention:'Alert'};
 let data,all=[],rows=[],selected='',view='inbox',tab='All',onlyUnread=false,busy=false,loading=false,limit=65,failed=false;
 let undoTimer,lastVersion='';
@@ -54,11 +56,10 @@ function match(r,k){
  if(k==='clock')return r.later>now();
  if(k==='check')return r.done;
  if(k==='star')return pinned(r);
- if(r.done||r.later>now())return false;
+ if(k==='asks')return r.needsReply===true;
  if(k.startsWith('cat-'))return categoryFor(r)===k.slice(4);
  if(k==='old')return r.old;
- if(k==='inbox')return true;
- return r.account===k;
+ return (k==='inbox'||r.account===k)&&refine.keep(r);
 }
 function name(r){return r.name||r.sender.split('@')[0]||'Unknown sender'}
 function avatar(r){
@@ -76,8 +77,8 @@ function navigation(){
    'data-view="'+esc(key)+'">'+mark+'<span class="clip">'+esc(title)+'</span>'+
    (total?'<span class="num">'+total.toLocaleString()+'</span>':'')+'</button>';
  };
- const box=k=>nav(k,views[k],icon(k==='star'?'flag':k));
- $('views').innerHTML=['inbox','star','old'].map(box).join('');
+ const box=k=>nav(k,views[k],icon(k==='star'?'flag':k==='check'?'archive':k));
+ $('views').innerHTML=['inbox','asks','star','old'].map(box).join('');
  $('secondary').innerHTML=['clock','check'].map(box).join('');
  $('filters').innerHTML=Object.entries(categories).map(([k,title])=>nav('cat-'+k,title,icon(k))).join('');
  $('accounts').innerHTML=data.accounts.map((a,i)=>nav(a.id,a.address,'<span class="dot c'+i+'"></span>')).join('');
@@ -94,8 +95,10 @@ function updateStatus(){
 }
 function render(reset=false){
  if(!data)return;
+ seasons.paint(data?.display?.seasonal!==false);
  const priorIndex=rows.findIndex(r=>r.id===selected);
  const priorView=document.activeElement?.dataset?.view;
+ const priorTab=document.activeElement?.dataset?.tab;
  navigation(); updateStatus();
  if(priorView)document.querySelector('[data-view="'+CSS.escape(priorView)+'"]')?.focus({preventScroll:true});
  const query=$('search').value.toLowerCase().trim();
@@ -103,11 +106,20 @@ function render(reset=false){
   address:r=>data.accounts.find(a=>a.id===r.account).address});
  const base=all.filter(r=>(query?matches(r):match(r,view))&&(!onlyUnread||r.unread));
  const routine=view==='old'&&!query;
- rows=routine&&tab==='Routine only'?base.filter(r=>r.routine):base;
+ const refined=refine.tabs(base,!query&&view.startsWith('cat-')?view.slice(4):'');
+ rows=routine&&tab==='Routine only'?base.filter(r=>r.routine):refined.rows;
  if(view==='clock'&&!query)rows.sort((a,b)=>a.later-b.later);
  else if(!query)rows.sort((a,b)=>+due(b)-+due(a)||b.time-a.time);
- $('tabs').innerHTML=(routine?'<button data-tab="Routine only" aria-pressed="'+(tab==='Routine only')+'">Routine only</button>':'')+
+ $('tabs').innerHTML=refined.html+(routine?'<button data-tab="Routine only" aria-pressed="'+(tab==='Routine only')+'">Routine only</button>':'')+
   (onlyUnread?'<button data-tab="Unread" aria-pressed="true">Unread '+icon('close')+'</button>':'');
+ if(priorTab){
+  const target=Array.from($('tabs').querySelectorAll('[data-tab]')).find(b=>b.dataset.tab===priorTab);
+  (target||$('tabs').querySelector('[aria-pressed=true]')||$('unread')).focus({preventScroll:true});
+ }
+ if(refined.html){
+  const rail=$('tabs'),active=rail.querySelector('[aria-pressed=true]');
+  if(active)rail.scrollLeft=Math.max(0,active.offsetLeft-rail.offsetLeft-rail.clientWidth/2+active.clientWidth/2);
+ }
  const title=query?'Search results':views[view]||categories[view.slice(4)]||data.accounts.find(a=>a.id===view)?.address||'Inbox';
  document.querySelector('h1').textContent=title;
  $('back').title='Back to '+title;
@@ -115,7 +127,7 @@ function render(reset=false){
  $('count').textContent=badge?count(rows.filter(r=>r.unread))+' unread':count(rows);
  $('count').title=count(rows)+' messages';
  $('unread').setAttribute('aria-pressed',onlyUnread);
- if(reset){limit=65;$('rows').scrollTop=0;selected=''}
+ if(reset){reading.intent('');limit=65;$('rows').scrollTop=0;selected=''}
  if(!rows.some(r=>r.id===selected)){
   selected=rows[reset||priorIndex<0?0:Math.min(priorIndex,rows.length-1)]?.id||'';document.body.classList.remove('reading');
  }
@@ -134,7 +146,7 @@ function drawList(){
     focus(r)?'<span class="attention" title="'+esc(explain(r))+'" aria-label="Needs attention">'+icon('attention')+'</span>':'')+
    '<span class="time">'+esc(when(view==='clock'?r.later:r.time))+'</span></span>'+
    '<span class="subj">'+esc(r.subject||'(No subject)')+'</span><span class="snippet">'+esc(compactSnippet(r.snippet||r.sender))+'</span>'+
-   '<span class="source-line">'+(due(r)?'Returned':r.done?'Done':r.later?'Later':esc(categories[category]))+'</span></span></button>';
+   '<span class="source-line">'+esc(refine.label(r))+'</span></span></button>';
  }
  if(!rows.length)html='<div class="empty">'+icon('inbox')+(view==='old'&&tab==='Routine only'?'No messages qualify for cleanup.':'No messages in this view.')+'</div>';
  list.innerHTML=html;list.scrollTop=top;
@@ -145,13 +157,17 @@ function read(){
  if(!data)return;
  const r=current(),i=rows.indexOf(r);
  $('prev').disabled=i<1;$('next').disabled=i<0||i===rows.length-1;
- for(const k of ['star','more','reply','replyAll','forward'])$(k).disabled=!r;
+ for(const k of ['archive','star','more','reply','replyAll','forward'])$(k).disabled=!r;
  if(!r){message=null;$('star').setAttribute('aria-pressed',false);$('reader').innerHTML='<div class="empty">'+icon('inbox')+'No message selected</div>';return}
+ const archive=$('archive');
+ archive.title=r.done?'Move to Inbox (E)':'Archive in Dayfold (Delete)';
+ archive.setAttribute('aria-label',refine.action(r));
+ archive.innerHTML=icon(r.done?'inbox':'archive');
  $('star').setAttribute('aria-pressed',pinned(r));
  $('star').title=r.flagged?'Flagged in your mailbox':r.star?'Remove flag (F)':'Flag (F)';
  $('star').setAttribute('aria-label',$('star').title);
  const n=data.accounts.findIndex(a=>a.id===r.account),category=categoryFor(r);
- const state=r.done?'Done':r.later?(due(r)?'Returned':'Later · '+full(r.later)):'';
+ const state=refine.status(r);
  $('reader').innerHTML='<div class="body"><div class="person">'+avatar(r)+
   '<div class="person-info"><div class="line"><b class="clip">'+esc(name(r))+'</b><span class="time">'+esc(full(r.time))+'</span></div>'+
   '<div class="meta clip">'+esc(r.sender)+'</div><button id="details" aria-label="Show message details"><span class="clip">To '+esc(data.accounts[n].address)+'</span>'+icon('left')+'</button></div></div>'+
@@ -159,7 +175,7 @@ function read(){
   '<button id="category" data-cat="'+category+'" aria-label="Change category, '+esc(categories[category])+'">'+icon(category)+
   esc(categories[category])+icon('down')+'</button>'+(state?'<span class="label">'+esc(state)+'</span>':'')+
   '<button id="suggest" hidden>Suggest reply</button></div>'+
-  '<p class="preview" dir="auto"></p>'+
+  '<div class="preview" dir="auto"></div>'+
   '<div id="files"></div><div id="messageState" class="hint"></div><div id="why"></div></div>';
  $('category').onclick=()=>categorize(r);
  wireMessage(r);
@@ -171,6 +187,7 @@ function notice(text,undo){
  undoTimer=setTimeout(()=>t.hidden=true,5200)
 }
 function select(id,reveal){
+ reading.intent(id);
  selected=id;const i=rows.findIndex(r=>r.id===id);
  if(i>=limit){limit=i+50;drawList()}
  const prior=document.querySelector('.row.selected');
@@ -192,7 +209,7 @@ async function change(r,patch,msg,undo=true){
  if(!latest||latest.rev!==r.rev)return notice('Message changed. Check the latest version.');
  r=latest;
  if(loading){notice('Syncing. Try again in a moment.');return}
- const before={star:r.star,done:r.done,later:r.later};
+ const before={star:r.star,done:r.done,later:r.later,keep:r.keep};
  const update={...before,...patch};
  busy=true;
  try{
@@ -212,27 +229,27 @@ function modal(title,body){
 }
 function snooze(r=current()){
  if(!r)return;
- if(r.later&&!due(r))return change(r,{later:0,done:false},'Returned to Inbox');
+ if(r.later&&!due(r))return change(r,{later:0,done:false,keep:true},'Returned to Inbox');
  const t=new Date(), next=new Date(t);next.setDate(t.getDate()+1);next.setHours(9,0,0,0);
  const mon=new Date(next);mon.setDate(mon.getDate()+(8-mon.getDay())%7);
  const times=[['In 3 hours',new Date(+t+10800000)],['Tomorrow',next],['Next Monday',mon],['In a week',new Date(+next+6*86400000)]];
- const d=modal('Return to Inbox',times.map(([l,v],i)=>'<button data-when="'+i+'">'+l+'<span class="meta">'+esc(full(+v/1000))+'</span></button>').join(''));
- d.onclick=e=>{const b=e.target.closest('[data-when]');if(b){d.close();change(r,{later:Math.floor(+times[b.dataset.when][1]/1000),done:false},'Moved to Later')}}
+ const d=modal(pinned(r)?'Remind me in Inbox':'Return to Inbox',times.map(([l,v],i)=>'<button data-when="'+i+'">'+l+'<span class="meta">'+esc(full(+v/1000))+'</span></button>').join(''));
+ d.onclick=e=>{const b=e.target.closest('[data-when]');if(b){d.close();change(r,{later:Math.floor(+times[b.dataset.when][1]/1000),done:false},pinned(r)?'Reminder set · Kept in Inbox':'Moved to Later')}}
 }
 function pin(){
  const r=current();if(!r)return;
  if(r.flagged)return notice('Flagged in your mailbox. Remove the flag there.');
- change(r,{star:!r.star},r.star?'Flag removed':'Flagged in Dayfold');
+ change(r,r.star?{star:false,keep:true}:{star:true,done:false},r.star?'Flag removed':'Flagged in Dayfold');
 }
-function done(r=current()){if(r)change(r,{done:!r.done,later:0},r.done?'Restored':'Done in this app')}
+function done(r=current()){if(r)change(r,{done:!r.done,later:0,keep:r.done||r.keep},r.done?'Moved to Inbox':'Archived in Dayfold')}
 function clearInbox(setup=false){
- message=null;data=null;all=[];rows=[];selected='';lastVersion='';failed=true;
+ reading.intent('');message=null;data=null;all=[];rows=[];selected='';lastVersion='';failed=true;
  document.body.classList.remove('reading');
  const main=document.querySelector('main');
  main.classList.toggle('setup',setup);
  $('toast').hidden=true;
  for(const id of ['views','secondary','filters','accounts','reader','tabs','count','accountCount'])$(id).replaceChildren();
- for(const key of ['reply','replyAll','forward','prev','next','more','star','compose','unread','today','drafts','search'])$(key).disabled=true;
+ for(const key of ['reply','replyAll','forward','prev','next','more','archive','star','compose','unread','today','drafts','search'])$(key).disabled=true;
  $('warning').hidden=setup;$('warning').textContent=setup?'':'No current snapshot';
  $('sync').textContent='Try again';$('sync').removeAttribute('title');
  if(!setup){
@@ -251,6 +268,7 @@ async function load(force=false){
  loading=true;
  try{
   if(!force&&lastVersion){
+   seasons.paint(data?.display?.seasonal!==false);
    const head=await fetch('/api/status',{cache:'no-store'});
    if(head.status===428){clearInbox(true);return}
    if(!head.ok)throw Error();
@@ -268,9 +286,10 @@ async function load(force=false){
   const choices=new Map(snapshot.choices.map(c=>[c.id,c]));
   const old=selected,scroll=$('reader').scrollTop;
   data=snapshot;failed=false;lastVersion=data.version;
+  const marks=new Map((snapshot.marks||[]).map(m=>[m.id,m]));
   all=data.items.map(r=>{
     const c=choices.get(r.id)||{};
-    return {...r,done:!!c.done,star:!!c.star,later:c.later||0,rev:c.rev||0,
+    return {...reading.merge(r,marks.get(r.id)),keep:c.keep??!!c.rev,done:!!c.done,star:!!c.star,later:c.later||0,rev:c.rev||0,
       search:[r.name,r.sender,r.subject,r.snippet,data.accounts.find(a=>a.id===r.account).address].join(' ').toLowerCase()}
   });
   document.querySelector('main').classList.remove('setup');
@@ -289,7 +308,7 @@ $('rows').onclick=e=>{let b=e.target.closest('[data-id]');if(b)select(b.dataset.
 $('tabs').onclick=e=>{
  const button=e.target.closest('[data-tab]');if(!button)return;
  if(button.dataset.tab==='Unread')onlyUnread=false;
- else tab=tab==='All'?button.dataset.tab:'All';
+ else tab=tab===button.dataset.tab?'All':button.dataset.tab;
  render(true);
 };
 document.querySelector('.rail').addEventListener('click',e=>{
@@ -300,14 +319,29 @@ $('menu').onclick=()=>{document.body.classList.add('drawer');$('closeMenu').focu
 $('closeMenu').onclick=$('shade').onclick=()=>{document.body.classList.remove('drawer');$('menu').focus()};
 $('search').oninput=()=>render(true);
 $('sync').onclick=()=>load(true);
-$('back').onclick=()=>{document.body.classList.remove('reading');document.querySelector('.row.selected')?.focus({preventScroll:true})};
+$('back').onclick=()=>{reading.intent('');document.body.classList.remove('reading');document.querySelector('.row.selected')?.focus({preventScroll:true})};
 $('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);
 $('star').onclick=pin;
+$('archive').onclick=()=>done();
 $('more').onclick=()=>{
  const r=current();if(!r)return;
  const d=modal('Message actions','<button id="later">'+(r.later&&!due(r)?'Return to Inbox':'Remind me later')+'<kbd>H</kbd></button>'+
-   '<button id="done">'+(r.done?'Restore to Inbox':'Mark Done')+'<kbd>E</kbd></button>'+
-   '<button id="editCategory">Change category <kbd>L</kbd></button><p>'+esc(explain(r))+'</p>');
+   reading.buttons(r)+
+   '<button id="done">'+refine.action(r)+'<kbd>E</kbd></button>'+
+   (refine.isFiltered(r)?'<button id="restoreFiltered">Keep this message in Inbox</button>':'')+
+   '<button id="editReply">'+(r.needsReply?'Mark answered':'Add to Needs a Reply')+'</button>'+
+   (r.replyState&&r.replyState!=='auto'?'<button id="autoReplyState">Use automatic reply detection</button>':'')+
+   '<button id="editCategory">Change category <kbd>L</kbd></button>'+
+   '<div class="phone-nav"><button id="previousMessage">Previous</button><button id="nextMessage">Next</button></div>'+
+   '<p class="action-description">'+esc(explain(r))+' Archive removes a message from Dayfold’s Inbox. You can still find it in its filter and search.</p>');
+ for(const [button,control] of [['previousMessage','prev'],['nextMessage','next']]){
+  $(button).disabled=$(control).disabled;
+  $(button).onclick=()=>{d.close();$(control).click()};
+ }
+ reading.bind(r,d);
+ if($('restoreFiltered'))$('restoreFiltered').onclick=()=>{d.close();change(r,{done:false,later:0,keep:true},'Kept in Inbox')};
+ if($('autoReplyState'))$('autoReplyState').onclick=()=>{d.close();refine.replyState(r,'auto')};
+ $('editReply').onclick=()=>{d.close();refine.editReply(r)};
  $('later').onclick=()=>{d.close();snooze(r)};
  $('done').onclick=()=>{d.close();done(r)};
  $('editCategory').onclick=()=>categorize(r);
@@ -339,9 +373,15 @@ document.addEventListener('keydown',e=>{
   }
   return;
  }
- if(mobile()&&!document.body.classList.contains('reading')&&['e','f','h','r','l'].includes(k))return;
+ if(mobile()&&!document.body.classList.contains('reading')&&['e','f','h','r','l','u','delete','backspace'].includes(k))return;
+ if(k==='delete'||k==='backspace'){
+  if(e.target.closest('input,textarea,select,[contenteditable],.rail,#tabs'))return;
+  e.preventDefault();
+  if(!e.repeat&&!current()?.done)done();
+  return;
+ }
  const act={c:()=>compose(),r:()=>$(e.shiftKey?'replyAll':'reply').click(),j:()=>step(1),k:()=>step(-1),
-   h:snooze,f:e.shiftKey?()=>$('forward').click():pin,e:done,
+   u:()=>reading.toggle(current()),h:snooze,f:e.shiftKey?()=>$('forward').click():pin,e:done,
    arrowdown:()=>step(1),arrowup:()=>step(-1),l:()=>$('category')?.click(),'?':help}[k];
  if(typeof act==='function'&&(!e.repeat||['arrowup','arrowdown','j','k'].includes(k))){e.preventDefault();act()}
 });

@@ -13,10 +13,12 @@ import ssl
 import time
 
 if __package__:
-    from .gmail import GmailError, build_message, reply_fields
+    from .gmail import (GmailError, WIRE, build_message, reply_fields, image_part,
+                        rich_body, HTML_LIMIT, html_fallback)
     from . import public_mail
 else:
-    from gmail import GmailError, build_message, reply_fields
+    from gmail import (GmailError, WIRE, build_message, reply_fields, image_part,
+                       rich_body, HTML_LIMIT, html_fallback)
     import public_mail
 
 
@@ -57,14 +59,14 @@ def _host(name):
 class _PlainText(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.parts = []
+        self.chunks = []
         self.hidden = 0
 
     def handle_starttag(self, tag, attrs):
         if tag in ('head', 'script', 'style', 'template', 'svg'):
             self.hidden += 1
         elif not self.hidden and tag in ('p', 'br', 'tr', 'div', 'li', 'h1', 'h2', 'hr'):
-            self.parts.append('\n')
+            self.chunks.append('\n')
 
     def handle_endtag(self, tag):
         if tag in ('head', 'script', 'style', 'template', 'svg'):
@@ -72,12 +74,13 @@ class _PlainText(HTMLParser):
 
     def handle_data(self, text):
         if not self.hidden:
-            self.parts.append(re.sub(r'\s+', ' ', text))
+            self.chunks.append(re.sub(r'\s+', ' ', text))
 
 
 def _parts(msg, path=''):
     _check(len(path) < 64, 413)
-    if msg.get_filename() or msg.is_attachment() or msg.get_content_type() == 'message/rfc822':
+    if (msg.get_filename() or msg.is_attachment() or msg.get_content_type() == 'message/rfc822'
+            or msg.get_content_maintype() == 'image'):
         yield path or '1', msg
     elif msg.is_multipart():
         for i, child in enumerate(msg.iter_parts(), 1):
@@ -96,7 +99,8 @@ def _content(part):
 
 def _parse(source, attachment_id=None):
     msg = BytesParser(policy=policy.default).parsebytes(source)
-    attachments, plain, html = [], [], []
+    attachments, plain, html, cids = [], [], [], {}
+    html_size = 0
     for count, (key, part) in enumerate(_parts(msg), 1):
         _check(count <= 512, 413)
         if attachment_id is not None:
@@ -105,27 +109,33 @@ def _parse(source, attachment_id=None):
         elif key:
             filename = re.split(r'[/\\:]', part.get_filename() or '')[-1]
             filename = ''.join(c for c in filename if c.isprintable()).strip('. ')[:180]
-            attachments.append(dict(id=key, filename=filename or 'attachment',
+            filename = image_part(part.get_content_type(), filename, part.get_all('Content-ID', []),
+                                  len(attachments) + 1, cids)
+            attachments.append(dict(id=key, filename=filename,
                                     mimeType=part.get_content_type(), size=len(_content(part))))
         elif part.get_content_type() in ('text/plain', 'text/html'):
             try:
                 text = part.get_content()
             except (LookupError, UnicodeError):
                 text = _content(part).decode('utf-8', 'replace')
-            if text.strip():
-                (html if part.get_content_subtype() == 'html' else plain).append(text.strip())
+            if not text.strip():
+                continue
+            if part.get_content_subtype() == 'html':
+                if html_size <= HTML_LIMIT:
+                    html.append(text[:HTML_LIMIT + 1 - html_size])
+                    html_size += len(text)
+            else:
+                plain.append(text.strip())
     _check(attachment_id is None, 404)
     text = '\n\n'.join(plain)
-    if not text and html:
-        parser = _PlainText()
-        parser.feed('\n'.join(html))
-        parser.close()
-        text = ''.join(parser.parts).strip()
+    markup = '\n'.join(html)
+    if not text and markup:
+        text = html_fallback(markup, _PlainText())
     fields = ('from', 'to', 'cc', 'subject', 'date', 'message-id', 'reply-to', 'references', 'in-reply-to')
     headers = {name: str(msg[name]) for name in fields if name in msg}
     visible = reply_fields(msg.raw_items()) if not msg.defects else {}
     return dict(text=text, snippet=' '.join(text[:500].split())[:200], attachments=attachments,
-                headers=headers, **visible)
+                headers=headers, **visible, **rich_body(markup, cids))
 
 
 class StandardMail:
@@ -212,7 +222,7 @@ class StandardMail:
         return output
 
     @staticmethod
-    def _fetch_page(db, prefix, uids, full=False):
+    def _fetch_page(db, prefix, uids, full=False, *, replying=False):
         fields = ('[]<0.%d>' % (SOURCE_LIMIT+1) if full else
                   '[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID REFERENCES REPLY-TO)]<0.65537>')
         status, rows = db.uid('FETCH', ','.join(map(str, uids)),
@@ -245,6 +255,9 @@ class StandardMail:
             else:
                 _check(len(data) <= 65536, 413)
                 headers = BytesParser(policy=policy.default).parsebytes(data, headersonly=True)
+                if replying:
+                    _check(not headers.defects and all(len(headers.get_all(k, [])) <= 1
+                           for k in ('Subject', 'Message-ID', 'References')), 422)
                 meta.update(headers={k.lower(): str(v) for k, v in headers.items()}, snippet='')
                 result[key] = meta
         _check(len(result) == len(uids), 404)
@@ -283,7 +296,7 @@ class StandardMail:
         original = None
         if reply_to is not None:
             with self._inbox() as (db, prefix):
-                original = self._fetch_page(db, prefix, [self._uid(reply_to, prefix)])[reply_to]
+                original = self._fetch_page(db, prefix, [self._uid(reply_to, prefix)], replying=True)[reply_to]
         try:
             message = build_message(payload, self.address, original=original, attachments=attachments)
         except GmailError:
@@ -291,7 +304,7 @@ class StandardMail:
         recipients = [a.addr_spec for field in ('To', 'Cc', 'Bcc') if field in message
                       for a in message[field].addresses]
         del message['Bcc']
-        wire = message.as_bytes(policy=policy.SMTP.clone(cte_type='7bit'))
+        wire = message.as_bytes(policy=WIRE)
         with self._submission() as client:
             refused = client.sendmail(self.address, recipients, wire)
             _check(not refused, 502)

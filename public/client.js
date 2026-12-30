@@ -28,6 +28,7 @@ function categorize(r){
 }
 function explain(r){
  if(due(r))return 'Your reminder is due.';
+ if(r.needsReply)return r.replyState==='open'?'You marked this as needing a reply.':'The preview appears to ask for a reply. Check the thread before answering.';
  if(r.flagged)return 'Flagged in the original mailbox.';
  if(r.star)return 'Flagged in Dayfold.';
  if(r.routine)return 'Read, over 30 days old and matched a routine message pattern.';
@@ -44,30 +45,19 @@ async function download(id,part){
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  }catch{notice('Attachment unavailable or too large.')}
 }
-// Never turn message data into HTML or a navigation target. Show the actual
-// parsed host, with the complete address available only for inspection or copy.
 const webAddress=/https?:\/\/[^\s<>"\u0000-\u001f\u007f]+/giu;
 function inspectAddress(value){
  let end=value.length;
  while(end&&'.,;:!'.includes(value[end-1]))end--;
- const address=value.slice(0,end);
- if(/[\\\u202a-\u202e\u2066-\u2069]/u.test(address))return;
- try{
-  const url=new URL(address);
-  if(!url.username&&!url.password&&url.host)return {address,host:url.host};
- }catch{}
+ const clean=value.slice(0,end);
+ if(clean.endsWith(')')&&clean.split(')').length>clean.split('(').length)end--;
+ const result=mailReader.destination(value.slice(0,end));
+ return result&&{...result,length:end};
 }
 function compactSnippet(input){
- return input.replace(webAddress,value=>inspectAddress(value)?.host||value);
-}
-function showAddress(address,host){
- modal('Web address','<p>Destination <bdi>'+esc(host)+'</bdi></p><p id="webAddress" dir="ltr">'+esc(address)+'</p>'+
-  '<button id="copyAddress" class="primary">Copy address</button><p role="status" id="copyStatus"></p>');
- const status=$('copyStatus');
- $('copyAddress').onclick=async()=>{
-  try{await navigator.clipboard.writeText(address);status.textContent='Copied'}
-  catch{status.textContent='Select the address above to copy it.'}
- };
+ return input.replace(/\*\|(?:MC_PREVIEW_TEXT|MC:SUBJECT|FNAME|LNAME)\|\*/gi,'')
+  .replace(/[\u034f\u200b\u00ad]+/gu,'').replace(/\s+/gu,' ').trim()
+  .replace(webAddress,value=>inspectAddress(value)?.host||value);
 }
 function displayText(text){
  const el=document.querySelector('.preview');
@@ -77,13 +67,10 @@ function displayText(text){
   if(++count>200)break;
   const result=inspectAddress(m[0]);
   if(!result)continue;
-  const {address,host}=result;
-  const button=document.createElement('button');
-  button.className='message-url';button.dir='ltr';
-  button.setAttribute('aria-label','Inspect web address for '+host);
-  button.innerHTML=icon('link');button.append(host);
-  button.onclick=()=>showAddress(address,host);
-  el.append(text.slice(cursor,m.index),button);cursor=m.index+address.length;
+  const button=mailReader.link(result);
+  button.setAttribute('aria-label','Inspect web address for '+result.host);
+  button.innerHTML=icon('link');button.append(result.host);
+  el.append(text.slice(cursor,m.index),button);cursor=m.index+result.length;
  }
  el.append(text.slice(cursor));
 }
@@ -120,14 +107,19 @@ function wireMessage(r){
    const text=body?.text||r.snippet||'';
    $('messageState').textContent=body?'':'Preview only · Full message unavailable';
    if(body){
-    displayText(text||'No readable text');
+    reading.opened(r);
+    let rendered=false;
+    try{rendered=mailReader.formatted(message,body,text)}catch{}
+    if(!rendered)displayText(text||'No readable text');
     $('details').onclick=()=>showHeaders(r,from,body);
     $('files').innerHTML=body.attachments.map((f,i)=>'<button class="file" data-file="'+i+'"><span class="clip">'+esc(f.name)+'</span> '+(f.size?Math.ceil(f.size/1024)+' KB':'Unavailable')+'</button>').join('');
     $('files').onclick=e=>{const b=e.target.closest('[data-file]');if(b)download(r.id,body.attachments[b.dataset.file].part)};
    }
    const target=body?.replyTo||r.sender;
    const everyone=recipients(body);
-   const reply=(answer,addresses={to:[target]})=>compose({from,...addresses,subject:/^re:/i.test(r.subject)?r.subject:'Re: '+r.subject,text:answer});
+   const threaded=!!body&&!!r.header&&!!r.subject&&data.richSenders?.includes(r.account);
+   const reply=(answer,addresses={to:[target]})=>compose({from,...addresses,
+    ...(threaded?{replyId:r.id}:{}),subject:/^re:/i.test(r.subject)?r.subject:'Re: '+r.subject,text:answer});
    $('reply').disabled=!data.capabilities?.drafts||!validRecipient(target);
    $('reply').onclick=()=>reply('');
    $('replyAll').disabled=!data.capabilities?.drafts||!everyone;
@@ -161,16 +153,26 @@ function wireMessage(r){
 function openItem(id){
  reset('inbox');const r=all.find(r=>r.id===id);
  if(!r)return;
- if(r.done)reset('check');else if(r.later>now())reset('clock');
+ if(r.done)reset('check');else if(r.later>now())reset('clock');else if(refine.isFiltered(r))reset('cat-'+categoryFor(r));
  select(id,true);
 }
 function todayBrief(){
  if(!data)return;
  const inbox=all.filter(r=>match(r,'inbox')),recent=inbox.filter(r=>r.time>now()-86400);
- const groups=[['Returned',inbox.filter(due)],['Needs attention',inbox.filter(r=>focus(r)&&!due(r))],['Routine · 30 days or older',inbox.filter(r=>r.routine)]];
- const d=modal('Today','<p>'+recent.length+' in the last 24 hours · '+inbox.filter(r=>r.unread).length+' unread</p>'+
-  '<div id="digest" class="review"></div>'+groups.map(([title,items])=>'<h3>'+title+' · '+items.length+'</h3>'+
-    (items.length?items.slice(0,6).map(r=>'<button data-jump="'+r.id+'"><span class="clip">'+esc(r.subject||name(r))+'</span><span class="meta">'+esc(due(r)?'Due':pinned(r)?'Flagged':reasons[r.reason]||'Review')+'</span></button>').join(''):'<p>Nothing here right now.</p>')).join('')+
+ const groups=[['Needs a reply',inbox.filter(r=>r.needsReply)],['Returned',inbox.filter(r=>due(r)&&!r.needsReply)],['Needs attention',inbox.filter(r=>focus(r)&&!due(r)&&!r.needsReply)],['Routine · 30 days or older',inbox.filter(r=>r.routine)]];
+ const summary=groups.filter(([,items])=>items.length).map(([title,items])=>{
+  const buttons=items.slice(0,6).map(r=>{
+   const label=due(r)?'Due':pinned(r)?'Flagged':r.needsReply?'Reply':reasons[r.reason]||'Review';
+   return '<button data-jump="'+esc(r.id)+'"><span class="brief-rows"><b class="clip">'+esc(name(r))+
+    '</b><small class="clip">'+esc(r.subject||'(No subject)')+'</small></span><span class="meta">'+esc(label)+'</span></button>';
+  });
+  return '<h3>'+title+' · '+items.length+'</h3>'+buttons.join('');
+ }).join('');
+ const seasonal=typeof seasons==='undefined'?'':seasons.greeting(data?.display?.seasonal!==false);
+ const d=modal('Daily Brief',seasonal+'<p class="brief-count">'+recent.length.toLocaleString()+' in the last 24 hours · '+
+  inbox.filter(r=>r.unread).length.toLocaleString()+' unread in Inbox</p>'+
+  '<div id="digest" class="review"></div><p class="digest-note" id="digestNote" hidden></p>'+
+  (summary||'<p>No requests, reminders or flagged mail need a look right now.</p>')+
   '<button id="seeFocus">View all needing attention</button>');
  d.className='wide';
  d.onclick=e=>{const b=e.target.closest('[data-jump]');if(b){d.close();openItem(b.dataset.jump)}};
@@ -178,6 +180,10 @@ function todayBrief(){
  if(canAssist()){
   const digest=$('digest');digest.textContent='Preparing a daily brief…';
   const recentRows=inbox.filter(r=>r.time>now()-7*86400&&r.time<=now()+60&&(r.subject.trim()||r.snippet.trim())).sort((a,b)=>b.time-a.time).slice(0,12);
+  if(globalThis.dayfoldAI&&recentRows.length){
+   $('digestNote').hidden=false;
+   $('digestNote').textContent='Apple Intelligence · '+recentRows.length+' recent Inbox previews from the past week';
+  }
   (globalThis.dayfoldAI?dayfoldAI.brief(recentRows):api('brief')).then(v=>digest.textContent=v.text).catch(()=>digest.textContent='AI brief unavailable.');
  }
 }
@@ -185,14 +191,15 @@ function startSearch(){
  document.body.className='';$('search').focus();$('search').select();
 }
 function commands(){
- const actions=[['Compose','C',()=>compose()],['Search all','/',startSearch],['Today','',todayBrief],
+ const actions=[['Compose','C',()=>compose()],['Search all','/',startSearch],['Daily Brief','',todayBrief],
   ['Drafts','',drafts],...Object.entries(views).map(([k,v])=>[v,'',()=>reset(k)]),
   ...Object.entries(categories).map(([k,v])=>[v,'',()=>reset('cat-'+k)]),
   ['Appearance','',()=>openSettings('appearance')],['Settings','⌘ ,',()=>openSettings()],
   ['Mail accounts','',openConnectionsSettings],['Keyboard shortcuts','?',help]];
  if(current()&&(!mobile()||document.body.classList.contains('reading'))){
   actions.push(['Change category','L',()=>$('category')?.click()],['Toggle flag','F',pin],
-   ['Remind me later','H',snooze],['Toggle Done','E',done],['Reply','R',()=>$('reply')?.click()]);
+   ['Remind me later','H',snooze],[refine.action(current()),'E',done],['Reply','R',()=>$('reply')?.click()]);
+  if(data?.display)actions.push([reading.title(current()),'U',()=>reading.toggle(current())]);
   if(!$('replyAll').disabled)actions.push(['Reply All','Shift R',()=>$('replyAll').click()]);
   if(!$('forward').disabled)actions.push(['Forward','Shift F',()=>$('forward').click()]);
  }

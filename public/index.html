@@ -9,15 +9,19 @@
 <link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/paper.css"><link rel="stylesheet" href="/terminal.css">
 <link rel="stylesheet" href="/settings.css"><link rel="stylesheet" href="/accounts.css">
+<link rel="stylesheet" href="/compose.css">
+<link rel="stylesheet" href="/filters.css">
+<link rel="stylesheet" href="/reader.css">
+<link rel="stylesheet" href="/seasons.css">
 <title>Dayfold Mail</title>
 </head>
 <body>
 <main>
 <aside aria-label="Mailboxes">
- <div class="brand"><img src="/icon.svg" width="30" height="30" alt="">Dayfold<button id="closeMenu" aria-label="Close sidebar" data-icon="close"></button></div>
+ <div class="brand"><img src="/icon.svg" width="30" height="30" alt=""><span id="brandName">Dayfold<small id="seasonLabel"></small></span><span id="seasonArt" aria-hidden="true"></span><button id="closeMenu" aria-label="Close sidebar" data-icon="close"></button></div>
  <div class="rail">
   <nav id="views" aria-label="Mailboxes"></nav>
-  <button id="today" data-icon="calendar">Today</button>
+  <button id="today" data-icon="calendar" title="Recent mail, requests and reminders">Daily Brief</button>
   <button id="drafts" data-icon="draft">Drafts</button>
   <details id="moreViews"><summary>More</summary><nav id="secondary" aria-label="More mailboxes"></nav></details>
   <h2 class="section">Filters</h2><nav id="filters" aria-label="Filters"></nav>
@@ -47,6 +51,7 @@
    <button id="forward" title="Forward (Shift F)" aria-label="Forward" data-icon="forward" disabled><span>Forward</span></button>
   </div>
   <div class="tool-group" role="group" aria-label="Organize">
+   <button id="archive" title="Archive in Dayfold (Delete)" aria-label="Archive" data-icon="archive" disabled></button>
    <button id="star" title="Flag (F)" aria-label="Flag" data-icon="flag" disabled></button>
    <button id="more" title="More actions" aria-label="More actions" data-icon="more" disabled></button>
   </div>
@@ -60,7 +65,7 @@
 </main>
 <dialog id="dialog"></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="/search.js"></script><script src="/app.js"></script><script src="/compose.js"></script>
-<script src="/accounts.js"></script><script src="/ondevice.js"></script><script src="/settings.js"></script><script src="/client.js"></script>
+<script src="/search.js"></script><script src="/inbox-policy.js"></script><script src="/refine.js"></script><script src="/seasons.js"></script><script src="/reading.js"></script><script src="/app.js"></script><script src="/compose-files.js"></script><script src="/compose.js"></script>
+<script src="/accounts.js"></script><script src="/ondevice.js"></script><script src="/settings.js"></script><script src="/reader.js"></script><script src="/client.js"></script>
 </body>
 </html>

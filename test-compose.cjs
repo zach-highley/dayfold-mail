@@ -14,7 +14,8 @@ const snapshot={
 (async()=>{
  const browser=await browserType.launch();
  const submissions=[],errors=[],writes=[],reviews=[];
- const app=mail(':memory:',{send:async body=>{submissions.push(body);return true}});
+ let accepted=true;
+ const app=mail(':memory:',{send:async body=>{submissions.push(body);return accepted}});
  const dispatch=(action,input)=>app.dispatch(action,input,snapshot,'TEST',snapshot.at);
  let paused,failNext=false;
  const pause=()=>{
@@ -146,7 +147,46 @@ const snapshot={
    await flushed;
    assert.equal(writes.at(-1).text,'TEST native close');
    assert.equal(submissions.length,1);
+   // Exercise the real SQLite file store and thread validation. Nothing crosses
+   // a network boundary and the transport only records submitted fixtures.
+   const replyId='a'.repeat(32),subject='TEST proof';
+   Object.assign(snapshot,{senders:['a1'],richSenders:['a1'],items:[{id:replyId,subject,account:'a1',sender:'test@example.test',
+     time:snapshot.at,snippet:'TEST fixture',name:'TEST sender',header:'test@example.test'}]});
+   await page.waitForFunction(()=>!loading);await page.evaluate(()=>load(true));
+   await page.locator('.row').first().waitFor();
+   await page.evaluate(({replyId,subject})=>compose({from:'sender@example.test',to:['person@example.test'],
+    subject:'Re: '+subject,replyId,text:'TEST integrated reply'}),{replyId,subject});
+   const bytes=Buffer.from('TEST integrated attachment');
+   await page.setInputFiles('#filePicker',[{name:'TEST note.txt',mimeType:'text/plain',buffer:bytes}]);
+   await page.locator('[data-remove]').waitFor();await saved();
+   const newest=(await dispatch('drafts',{})).value.find(r=>r.replyId===replyId);
+   assert(newest);assert(!('base64' in newest.attachments[0]));
+   const file=newest.attachments[0].id;
+   await page.click('#dismiss');await closed();
+   await page.click('#drafts');await page.locator('[data-draft]').filter({hasText:subject}).click();
+   const downloaded=page.waitForEvent('download');await page.click('[data-download]');
+   assert.equal((await downloaded).suggestedFilename(),'TEST note.txt');
+   await page.fill('#text','TEST updated reply');await saved();
+   assert.deepEqual(writes.at(-1).attachments,[{id:file}]);
+   await page.click('#review');await page.locator('#confirm').waitFor();
+   assert.equal(submissions.length,1);
+   await page.click('#confirm');await closed();
+   assert.deepEqual(submissions[1].attachments,[{name:'TEST note.txt',type:'text/plain',base64:bytes.toString('base64')}]);
+   assert.equal(submissions[1].replyId,replyId);
+   assert.equal(submissions[1].text,'TEST updated reply');
+   assert.equal((await dispatch('draftFile',{id:newest.id,rev:newest.rev+1,file})).status,409);
+
+   // Closing the uncertain-delivery warning must never retry the action.
+   accepted=false;
+   await page.click('#compose');
+   await page.fill('#to','test@example.test');await page.fill('#subject','TEST unknown');
+   await page.fill('#text','TEST no retry');await page.click('#review');await page.click('#confirm');
+   await page.getByText(/Delivery is unconfirmed/).waitFor();
+   await page.click('#dismiss');await closed();await page.click('#drafts');
+   await page.locator('[data-draft]').filter({hasText:'TEST unknown'}).click();
+   await page.getByText('Check Sent and Outbox',{exact:true}).waitFor();
+   assert.equal(await page.locator('#confirm').count(),0);assert.equal(submissions.length,3);
    assert.deepEqual(errors,[]);
-   console.log('TEST autosave, in-flight edits, confirmation, hide/close, conflict copy and retry passed');
+   console.log('TEST autosave, in-flight edits, confirmation, hide/close, conflict copy, file persistence, threading and uncertain result passed');
  }finally{await browser.close();app.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

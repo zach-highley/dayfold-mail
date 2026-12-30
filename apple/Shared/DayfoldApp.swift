@@ -157,6 +157,11 @@ private struct ConnectionForm: View {
                         }
                     }
                 }
+                HStack(spacing: 24) {
+                    Link("Privacy", destination: URL(string: "https://zach-highley.github.io/dayfold-mail/privacy.html")!)
+                    Link("Support", destination: URL(string: "https://zach-highley.github.io/dayfold-mail/support.html")!)
+                }
+                .font(.callout)
             }
             .frame(maxWidth: 390).padding(28).frame(maxWidth: .infinity)
         }
@@ -255,6 +260,7 @@ private struct Inbox: View {
                 #endif
             }
         }
+        .background(BrowserPrompt(links: session.browser))
         .focusedSceneObject(session)
         .onChange(of: session.showServer) { _, show in
             if show {
@@ -296,8 +302,8 @@ private struct Inbox: View {
     }
 
     @ViewBuilder private var shortcuts: some View {
-        Button("Today", systemImage: "sun.max") { session.activate(.today) }
-            .disabled(!session.ready).help("Today")
+        Button("Daily Brief", systemImage: "sun.max") { session.activate(.today) }
+            .disabled(!session.ready).help("Daily Brief")
         Button("Commands", systemImage: "command") { session.activate(.commands) }
             .disabled(!session.ready).help("Commands (⌘K)")
         #if os(iOS)

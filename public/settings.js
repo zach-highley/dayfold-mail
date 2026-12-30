@@ -195,7 +195,32 @@ async function accountPage({content,error,live}){
   '<div class="pref-row"><span>'+esc(a.address)+'</span><small>'+esc(a.provider)+'</small></div>').join('')):
   caption('No accounts available. Check the connection to your mail server.');
 }
+async function readDisplay(live){
+ if(!data?.display)return;
+ const options=await deadline(api('display'));
+ if(!live()||!data)return;
+ if(typeof options.seasonal!=='boolean'||typeof options.markOpened!=='boolean'||!Number.isSafeInteger(options.revision))throw Error();
+ data.display=options;seasons.paint(options.seasonal);
+ return options;
+}
+function displayToggle(options,key,commit,live){
+ const el=$(key);
+ if(!options||!el)return;
+ el.onchange=async()=>{
+  const value=el.checked;
+  el.disabled=true;
+  await commit(async()=>{
+   const next=await deadline(api('display',{...options,[key]:value}));
+   if(!live()||!data)return;
+   if(next[key]!==value||next.revision!==options.revision+1)throw Error();
+   Object.assign(options,next);data.display=next;
+   seasons.paint(next.seasonal);
+  });
+  if(live()){el.checked=options[key];el.disabled=false}
+ };
+}
 async function appearancePage({content,commit,live,error}){
+ const options=await readDisplay(live);
  const ready=await restoreAppearance();
  if(!live())return;
  const notes=['Match device','Light','Dark','Warm light'];
@@ -204,10 +229,16 @@ async function appearancePage({content,commit,live,error}){
    '<span aria-hidden="true" class="swatch"><i></i><i></i></span><span><b>'+label+'</b><small>'+notes[i]+'</small></span>'+
    '<input type="radio" name="scheme" value="'+key+'" '+(appearance===key?'checked':'')+'></label>').join('')+
   '</fieldset>'+caption('Automatic uses Harbor in light mode and Nightshift in dark mode. Your choice is saved '+(globalThis.dayfoldAppearance?'on this device.':'in this browser.'));
+ if(options){
+  content.insertAdjacentHTML('beforeend',heading('Little details')+group(toggle('seasonal','Seasonal greetings & artwork',options.seasonal))+
+   caption('A small illustration for holidays in the sidebar and Daily Brief. This setting syncs across devices. Nothing is added to your mail.'));
+  displayToggle(options,'seasonal',commit,live);
+ }
  if(!ready)error('Couldn’t read the saved appearance.');
  content.onchange=async e=>{
+  if(e.target.name!=='scheme')return;
   const input=e.target,key=input.value,keyboard=input.matches(':focus-visible');
-  const inputs=content.querySelectorAll('input');
+  const inputs=content.querySelectorAll('input[name=scheme]');
   inputs.forEach(el=>el.disabled=true);
   await commit(async()=>{
    if(globalThis.dayfoldAppearance)await deadline(dayfoldAppearance.set(key));
@@ -216,7 +247,7 @@ async function appearancePage({content,commit,live,error}){
    appearance=key;applyAppearance();
   });
   inputs.forEach(el=>{el.checked=el.value===appearance;el.disabled=false});
-  if(keyboard)content.querySelector('input:checked')?.focus({preventScroll:true});
+  if(keyboard)content.querySelector('input[name=scheme]:checked')?.focus({preventScroll:true});
  };
 }
 
@@ -247,12 +278,56 @@ async function inboxPage({content,commit,go,live}){
  }
  if(!live())return;
  preferences=current;
- content.innerHTML=heading('Organization')+group(toggle('clean','Automatic cleanup',preferences.cleanup)+
+ const options=await readDisplay(live);
+ if(!live())return;
+ let delivery=data?.delivery;
+ if(delivery){
+  const fresh=await deadline(api('delivery'));
+  if(!live())return;
+  if(!inboxPolicy.valid(fresh))throw Error();
+  delivery=fresh;
+  if(data&&fresh.revision!==data.delivery?.revision){data.delivery=fresh;lastVersion='';render()}
+ }
+ content.innerHTML=heading('Show in Inbox')+refine.settings()+
+  caption('Filter only leaves mail in its filter and search. Flags, important messages, requests, bills, account alerts, reminders and uncertain mail stay in Inbox until you archive them.')+
+  '<button id="undoDelivery" hidden>Undo last filter change</button>'+
+  (options?heading('Reading')+group(toggle('markOpened','Mark opened mail as read',options.markOpened))+
+   caption('Only after you open a message in Dayfold. Changes sync across your devices and leave your original mailbox alone.'):'')+
+  heading('Older mail')+group(toggle('clean','Automatic cleanup',preferences.cleanup)+
   '<button class="pref-row" id="history">Review and undo cleanup'+icon('left')+'</button>')+
-  caption('Moves routine messages to Done across devices if they’re read and over 30 days old. Keeps flagged and important mail in place.')+
-  heading('Automatic filters')+caption('Choose the category below a message subject to correct it. Each correction applies to that message only.')+
-  group(Object.entries(categories).map(([key,label])=>'<button class="pref-row category-item" data-category="'+key+
-   '">'+icon(key)+esc(label)+'<small>'+count(all.filter(r=>match(r,'cat-'+key)))+'</small>'+icon('left')+'</button>').join(''));
+  caption('When enabled, eligible read promotions over 30 days old move to Archive in Dayfold. Review each change in cleanup history.');
+ const selects=[...content.querySelectorAll('[data-delivery]')];
+ function update(){
+  for(const el of selects){
+   el.disabled=!delivery;
+   const key=el.dataset.delivery;
+   const setting=inboxPolicy.setting(key,delivery);
+   if(key.includes('.')){
+    const parent=inboxPolicy.setting(key.split('.')[0],delivery);
+    el.options[0].textContent='Default · '+(parent?'Filter only':'Inbox');
+    el.value=setting===undefined?'default':setting?'filter':'keep';
+   }else el.value=setting?'filter':'keep';
+  }
+  $('undoDelivery').hidden=!delivery?.revision;
+ }
+ async function write(fields){
+  const revision=delivery.revision;
+  await commit(async()=>{
+   const next=await deadline(api('delivery',{revision,...fields}));
+   if(!inboxPolicy.valid(next)||next.revision!==revision+1)throw Error();
+   delivery=next;
+   if(data){
+    data.delivery=next;
+    lastVersion='';
+    render();
+   }
+  });
+  if(live())update();
+ }
+ update();
+ for(const el of selects)el.onchange=()=>write({category:el.dataset.delivery,filterOnly:el.value==='default'?null:el.value==='filter'});
+ $('undoDelivery').onclick=()=>write({undo:true});
+ displayToggle(options,'markOpened',commit,live);
  serverToggle($('clean'),'cleanup',commit);
  $('history').onclick=()=>go('history',true);
  content.onclick=e=>{
@@ -292,9 +367,11 @@ async function privacyPage({content,commit,live,error}){
   (legacy&&settings?.available?heading('On your server')+group(toggle('serverAI','Server assistant · Beta',preferences.ai))+
     caption('Use a local model on the mail server for briefs and suggested replies. This setting applies across devices.'):'')+
   heading('Your mail')+group('<div class="pref-row">Flags and categories<small>Dayfold only</small></div>'+
-   '<div class="pref-row">Opening messages<small>Preserves read status</small></div>'+
+   '<div class="pref-row">Provider read status<small>Unchanged</small></div>'+
    '<div class="pref-row">Sending<small>Requires confirmation</small></div>')+
-  caption('Dayfold stores your inbox previews, drafts and choices on your mail server. Full messages and attachments load on demand.');
+  caption('Your server stores previews, drafts, attached files and choices. Full messages load on demand. Loading outside pictures can tell the sender you opened a message.')+
+  (legacy||globalThis.dayfoldExternalLinks?group(['Privacy','Support'].map(title=>
+   '<a class="pref-row resource-link" href="https://zach-highley.github.io/dayfold-mail/'+title.toLowerCase()+'.html" target="_blank" rel="noreferrer noopener" referrerpolicy="no-referrer">'+title+'<span aria-hidden="true">↗</span></a>').join('')):'');
  if($('serverAI'))serverToggle($('serverAI'),'ai',commit);
  $('ai').onchange=async e=>{
   const el=e.target,value=el.checked,keyboard=el.matches(':focus-visible');
@@ -314,9 +391,9 @@ function shortcutPage({content}){
   '<div class="pref-row">'+name+'<span>'+keys.split(' ').map(k=>'<kbd>'+k+'</kbd>').join(' ')+'</span></div>').join(''));
  const mod=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl';
  content.innerHTML=heading('Navigation')+list({'Commands':mod+' K','Settings':mod+' ,','Search':'/','Next or previous':'J K','Shortcuts':'?'})+
-  heading('Messages')+list({'Compose':'C','Reply':'R','Reply All':'Shift R','Forward':'Shift F','Flag':'F','Change category':'L','Remind me later':'H','Mark Done':'E'})+
+  heading('Messages')+list({'Compose':'C','Reply':'R','Reply All':'Shift R','Forward':'Shift F','Flag':'F','Read or unread':'U','Change category':'L','Remind me later':'H','Archive':'E Delete'})+
   caption('Swipe a row right to flag or left for more actions. Change provider flags in your original mailbox.')+
-  heading('Search')+caption('Combine filters with spaces. Try is:flagged, category:warm, from:maya, subject:"travel plans", -is:done or after:2026-01-01.');
+  heading('Search')+caption('Combine filters with spaces. Try is:flagged, is:reply, category:warm, kind:receipts, trip:london, is:archived or after:2026-01-01.');
 }
 function help(){openSettings('shortcuts')}
 function openConnectionsSettings(){openSettings('accounts')}

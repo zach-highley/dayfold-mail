@@ -165,3 +165,6 @@ dialog.preferences[open]{container-type:inline-size}
  .preferences[data-account-detail=title] .connectionPanel>.pref-heading:first-of-type{display:none}
  .preferences[data-account-detail] .pref-group+.account-mount{margin-top:0}
 }
+
+.preferences a.resource-link{color:var(--blue);text-decoration:none;justify-content:space-between}
+.preferences a.resource-link:hover{text-decoration:underline}

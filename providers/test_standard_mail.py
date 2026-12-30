@@ -1,5 +1,7 @@
 """TEST only. All servers and account details are synthetic, with network disabled."""
 from email.message import EmailMessage
+from email.parser import BytesParser
+from email import policy
 import ssl
 import unittest
 from unittest.mock import patch
@@ -71,6 +73,39 @@ class TestStandard(unittest.TestCase):
         last = self.client.inbox(page_token=page['nextPageToken'])
         self.assertTrue(last['messages'][0]['id'].endswith('-1'))
         self.assertNotIn('nextPageToken', last)
+
+    def test_related_alternative_and_unnamed_image_download(self):
+        data = EmailMessage()
+        data.set_content('TEST fallback')
+        data.add_alternative('<p><b>TEST rich</b></p><img src="cid:picture@example.test">'
+                             '<img src="cid:vector@example.test">', subtype='html')
+        related = data.get_payload(1)
+        related.add_related(b'TEST IMAGE', maintype='image', subtype='png', cid='<picture@example.test>')
+        related.add_related(b'TEST SVG', maintype='image', subtype='svg+xml', cid='<vector@example.test>')
+        data.add_attachment('<p>ATTACHED</p>', subtype='html', filename='TEST.html')
+        with patch.object(self.client, '_fetch', return_value=(data.as_bytes(), {})):
+            result = self.client.message('TEST')
+            self.assertEqual(result['text'], 'TEST fallback')
+            self.assertNotIn('ATTACHED', str(result['blocks']))
+            runs = [r for b in result['blocks'] for r in b['runs']]
+            self.assertIn({'text': 'TEST rich', 'bold': True}, runs)
+            self.assertEqual([r['image'] for r in runs if 'image' in r], ['part:1'])
+            self.assertEqual([f['filename'] for f in result['attachments']],
+                             ['image-1.png', 'attachment', 'TEST.html'])
+            image = result['attachments'][0]
+            self.assertEqual(image['id'], '1.2.2')
+            self.assertEqual(self.client.attachment('TEST', image['id']), b'TEST IMAGE')
+            with self.assertRaises(StandardMailError):
+                self.client.attachment('TEST', '1.2.1')
+
+    def test_oversized_alternative_keeps_plain(self):
+        data = EmailMessage()
+        data.set_content('TEST fallback')
+        data.add_alternative('<p>' + 'x' * (1024 * 1024) + '</p>', subtype='html')
+        with patch.object(self.client, '_fetch', return_value=(data.as_bytes(), {})):
+            result = self.client.message('TEST')
+        self.assertEqual(result['text'], 'TEST fallback')
+        self.assertNotIn('blocks', result)
 
     def test_message_and_attachment_no_mutation(self):
         key = self.client.inbox()['messages'][0]['id']
@@ -146,6 +181,31 @@ class TestStandard(unittest.TestCase):
             client.send(DRAFT, confirmed=True)
         self.ssl.return_value.sendmail.assert_called_once()
         self.assertTrue(self.ssl.call_args.kwargs['context'].check_hostname)
+        self.tls.assert_not_called()
+
+    def test_reply_with_selected_file_and_stale_parent(self):
+        key = self.client.inbox()['messages'][0]['id']
+        body = dict(DRAFT, subject='Re: ' + DRAFT['subject'])
+        selected = dict(filename='TEST new.pdf', mimeType='application/pdf', data=b'TEST\x00file')
+        self.client.send(body, confirmed=True, reply_to=key, attachments=[selected])
+        sender = self.tls.return_value.sendmail
+        contents = BytesParser(policy=policy.default).parsebytes(sender.call_args.args[2])
+        self.assertEqual(contents['Subject'], body['subject'])
+        self.assertEqual(contents['In-Reply-To'], '<TEST@example.test>')
+        self.assertNotIn('Bcc', contents)
+        self.assertEqual([(f.get_filename(), f.get_payload(decode=True)) for f in contents.iter_attachments()],
+                         [(selected['filename'], selected['data'])])
+        self.db.response.return_value = ('UIDVALIDITY', [b'999'])
+        with self.assertRaises(StandardMailError):
+            self.client.send(body, confirmed=True, reply_to=key, attachments=[selected])
+        sender.assert_called_once()
+
+    def test_duplicate_parent_identity_never_reaches_smtp(self):
+        key = self.client.inbox()['messages'][0]['id']
+        original = b'Message-ID: <unrelated@example.test>\n' + RAW
+        with patch.dict(fetch.__globals__, RAW=original):
+            with self.assertRaises(StandardMailError):
+                self.client.send(DRAFT, confirmed=True, reply_to=key)
         self.tls.assert_not_called()
 
 

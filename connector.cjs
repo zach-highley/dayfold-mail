@@ -12,6 +12,30 @@ function unavailable() {
   return new Error('Mail connection unavailable');
 }
 
+// Keep draft metadata, parent headers and unreviewed fields out of the pipe.
+// Python resolves the parent and validates canonical file bytes before use.
+function validateSend(body) {
+  const required = ['from','to','cc','bcc','subject','text'];
+  const allowed = [...required,'replyId','attachments'];
+  if (!body || typeof body !== 'object' || !required.every(k => Object.hasOwn(body, k)) ||
+      !Object.keys(body).every(k => allowed.includes(k)) ||
+      !['from','subject','text'].every(k => typeof body[k] === 'string') ||
+      !['to','cc','bcc'].every(k => Array.isArray(body[k]) && body[k].every(s => typeof s === 'string')))
+    throw unavailable();
+  if (Object.hasOwn(body, 'replyId') && (typeof body.replyId !== 'string' ||
+      (body.replyId !== '' && !ID.test(body.replyId)))) throw unavailable();
+  if (!Object.hasOwn(body, 'attachments')) return;
+  if (!Array.isArray(body.attachments) || body.attachments.length > 5) throw unavailable();
+  let remaining = 8 * 1024 * 1024;
+  for (const file of body.attachments) {
+    if (!file || Object.keys(file).length !== 3 ||
+        !['name','type','base64'].every(k => typeof file[k] === 'string') ||
+        file.base64.length > Math.ceil(remaining / 3) * 4) throw unavailable();
+    remaining -= Buffer.byteLength(file.base64, 'base64');
+    if (remaining < 0) throw unavailable();
+  }
+}
+
 // Return only the fields intended for the account UI. Provider responses and
 // stored grants never pass through this boundary, including on errors.
 function connectionResult(action, data, settings) {
@@ -86,7 +110,7 @@ function managed(launch, settings) {
 
 function bridge(child, {timeout, limit = MAX_RESPONSE, settings, onClose} = {}) {
   let closed = false, pending, chunks = [], bytes = 0;
-  let accounts = new Map(), senders = new Set();
+  let accounts = new Map(), senders = new Set(), owners = new Map();
   let queue = Promise.resolve();
   let progress = null, generation = 0;
   const stop = new AbortController();
@@ -99,6 +123,7 @@ function bridge(child, {timeout, limit = MAX_RESPONSE, settings, onClose} = {}) 
     chunks = [];
     accounts.clear();
     senders.clear();
+    owners.clear();
     if (pending) {
       clearTimeout(pending.timer);
       pending.reject(unavailable());
@@ -174,6 +199,7 @@ function bridge(child, {timeout, limit = MAX_RESPONSE, settings, onClose} = {}) 
       if (!settings) {
         accounts.clear();
         senders.clear();
+        owners.clear();
       }
       const snapshot = await request({action: 'sync'});
       if (settings && snapshot?.pending === true) {
@@ -190,8 +216,14 @@ function bridge(child, {timeout, limit = MAX_RESPONSE, settings, onClose} = {}) 
         next.set(a.id, Object.freeze({id: a.id, address: a.address}));
       }
       if (snapshot.senders.some(id => !next.has(id))) throw unavailable();
+      const parents = new Map();
+      for (const row of snapshot.items) {
+        if (!ID.test(row?.id) || !next.has(row.account) || parents.has(row.id)) throw unavailable();
+        parents.set(row.id, row.account);
+      }
       accounts = next;
       senders = new Set(snapshot.senders);
+      owners = parents;
       return snapshot;
     });
   }
@@ -228,11 +260,14 @@ function bridge(child, {timeout, limit = MAX_RESPONSE, settings, onClose} = {}) 
 
   async function send(message, expectedAccountId) {
     // Freeze the caller's intent before queueing. Never retry a provider send.
-    const copy = structuredClone(message);
+    let copy;
+    try { copy = structuredClone(message); } catch { throw unavailable(); }
+    validateSend(copy);
     const epoch = generation;
     return serialize(async () => {
       const matches = [...accounts.values()].filter(a => a.address === copy?.from);
       if (epoch !== generation || matches.length !== 1 || !senders.has(matches[0].id) ||
+          (copy.replyId && owners.get(copy.replyId) !== matches[0].id) ||
           (expectedAccountId !== undefined && expectedAccountId !== matches[0].id)) throw unavailable();
       const accepted = await request({action: 'send', account: matches[0], message: copy, confirmed: true});
       if (accepted !== true) throw unavailable();

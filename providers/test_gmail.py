@@ -152,6 +152,75 @@ class GmailTests(unittest.TestCase):
         self.assertEqual(self.client.message('a1')['text'], 'TEST & text')
         self.assertEqual(self.conn.request.call_count, 3)
 
+    def test_related_inline_image_after_plain_is_lazy_and_uses_visible_part(self):
+        html = (b'<p><strong>TEST rich</strong></p><img src="cid:TEST%40example.test">'
+                b'<img src="https://images.example.test/TEST.png">')
+        data = message(
+            {'mimeType': 'application/pdf', 'filename': 'TEST.pdf', 'body': {'attachmentId': 'pdf'}},
+            {'mimeType': 'multipart/alternative', 'parts': [
+                {'mimeType': 'text/plain', 'body': {'data': encoded(b'TEST plain')}},
+                {'mimeType': 'multipart/related', 'parts': [
+                    {'mimeType': 'text/html', 'body': {'attachmentId': 'body', 'size': len(html)}},
+                    {'mimeType': 'image/png', 'headers': [{'name': 'Content-ID', 'value': '<TEST@example.test>'}],
+                     'body': {'attachmentId': 'picture', 'size': 3}}]}]})
+        self.respond(PROFILE, data, {'data': encoded(html)}, {'data': encoded(b'IMG')})
+        result = self.client.message('a1')
+        self.assertEqual(result['text'], 'TEST plain')
+        runs = [r for b in result['blocks'] for r in b['runs']]
+        self.assertIn({'text': 'TEST rich', 'bold': True}, runs)
+        self.assertEqual([r['image'] for r in runs if 'image' in r],
+                         ['part:2', 'https://images.example.test/TEST.png'])
+        self.assertEqual(self.conn.request.call_count, 3)
+        self.assertTrue(self.conn.request.call_args.args[1].endswith('/attachments/body'))
+        picture = result['attachments'][1]
+        self.assertEqual(picture['filename'], 'image-2.png')
+        self.assertEqual(self.client.attachment('a1', picture['id']), b'IMG')
+        self.assertTrue(self.conn.request.call_args.args[1].endswith('/attachments/picture'))
+
+    def test_ambiguous_cid_and_attached_html_never_become_reader_content(self):
+        image = {'mimeType': 'image/jpeg', 'headers': [{'name': 'content-id', 'value': '<TEST>'}],
+                 'body': {'data': encoded(b'IMG'), 'size': 3}}
+        data = message({'mimeType': 'text/html', 'body': {'data': encoded(b'<p>TEST</p><img src="cid:TEST">')}},
+                       image, image, {'mimeType': 'text/html', 'filename': 'file.html',
+                                      'body': {'data': encoded(b'<p>ATTACHED</p>')}})
+        self.respond(PROFILE, data, data)
+        result = self.client.message('a1')
+        self.assertEqual(result['text'], 'TEST')
+        self.assertNotIn('part:', str(result['blocks']))
+        self.assertNotIn('ATTACHED', str(result['blocks']))
+        self.assertEqual(len(result['attachments']), 3)
+        self.assertEqual(self.client.attachment('a1', result['attachments'][1]['id']), b'IMG')
+
+    def test_optional_html_failure_and_size_limits_preserve_plain(self):
+        plain = {'mimeType': 'text/plain', 'body': {'data': encoded(b'TEST fallback')}}
+        html = {'mimeType': 'text/html', 'body': {'attachmentId': 'body'}}
+        large = dict(html, body={'attachmentId': 'big', 'size': gmail.HTML_LIMIT + 1})
+        bad = dict(html, body={'data': '==='})
+        self.respond(PROFILE, message(large, plain), message(bad, plain), message(plain, html), (404, {}))
+        for _ in range(3):
+            result = self.client.message('a1')
+            self.assertEqual(result['text'], 'TEST fallback')
+            self.assertNotIn('blocks', result)
+        self.assertEqual(self.conn.request.call_count, 5)
+
+    def test_attachment_disposition_and_multipart_limits(self):
+        attached = {'mimeType': 'multipart/alternative',
+                    'headers': [{'name': 'Content-Disposition', 'value': 'attachment'}],
+                    'parts': [{'mimeType': 'text/html', 'body': {'attachmentId': 'private'}}]}
+        plain = {'mimeType': 'text/plain', 'body': {'data': encoded(b'TEST')}}
+        self.respond(PROFILE, message(plain, attached), message(*([plain] * 512)))
+        self.assertNotIn('blocks', self.client.message('a1'))
+        with self.assertRaises(gmail.GmailError):
+            self.client.message('a1')
+        self.assertEqual(self.conn.request.call_count, 3)
+
+    def test_large_html_only_clipping_is_visible(self):
+        raw = b'<p>TEST</p>' + b' ' * gmail.HTML_LIMIT
+        self.respond(PROFILE, message({'mimeType': 'text/html', 'body': {'data': encoded(raw)}}))
+        result = self.client.message('a1')
+        self.assertEqual(result['text'], 'TEST\n\n[Message clipped]')
+        self.assertNotIn('blocks', result)
+
     def test_no_implicit_or_malformed_send(self):
         for flag in [False, None, 1, 'true']:
             with self.assertRaises(gmail.GmailError):
@@ -191,6 +260,49 @@ class GmailTests(unittest.TestCase):
             with self.assertRaises(gmail.GmailError):
                 self.client.send(dict(PAYLOAD, subject=subject), confirmed=True, reply_to='a1')
         self.assertTrue(all(c.args[0] == 'GET' for c in self.conn.request.call_args_list))
+
+    def test_reply_prefix_long_parent_and_exact_selected_bytes(self):
+        parent = message()
+        token = '<' + 'TEST'*30 + '@example.test>'
+        parent['payload']['headers'][2]['value'] = token
+        parent['payload']['headers'][3]['value'] = '<first@example.test>\r\n <second@example.test>'
+        self.respond(PROFILE, parent, {'id':'a2', 'threadId':'b2'})
+        files = [dict(filename='TEST café.txt', mimeType='text/plain', data=b'\x00\xfe\n'),
+                 dict(filename='empty.bin', mimeType='application/octet-stream', data=b'')]
+        draft = dict(PAYLOAD, subject='Re: ' + PAYLOAD['subject'])
+        self.client.send(draft, confirmed=True, reply_to='a1', attachments=files)
+        body = json.loads(self.conn.request.call_args.args[2])
+        raw = urlsafe_b64decode(body['raw'])
+        self.assertIn(('In-Reply-To: ' + token).encode(), raw)
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+        self.assertEqual(msg['Subject'], draft['subject'])
+        self.assertEqual(msg['References'], '<first@example.test> <second@example.test> ' + token)
+        self.assertEqual([(f.get_filename(), f.get_payload(decode=True)) for f in msg.iter_attachments()],
+                         [(f['filename'], f['data']) for f in files])
+
+    def test_stale_or_ambiguous_parent_does_not_submit(self):
+        for edit in [dict(labelIds=['TRASH']), dict(id='other'), dict(threadId='../')]:
+            self.respond(PROFILE, dict(message(), **edit))
+            with self.assertRaises(gmail.GmailError):
+                self.client.send(PAYLOAD, reply_to='a1', confirmed=True)
+        for value in ['', '<one@example.test> <two@example.test>', 'TEST@example.test',
+                      '<TEST@example.test>\r\nBcc: hidden@example.test', '<bad@.example.test>']:
+            original = message()
+            original['payload']['headers'][2]['value'] = value
+            self.respond(PROFILE, original)
+            with self.assertRaises(gmail.GmailError):
+                self.client.send(PAYLOAD, reply_to='a1', confirmed=True)
+        self.assertTrue(all(c.args[0] == 'GET' for c in self.conn.request.call_args_list))
+
+    def test_invalid_mime_files_rejected_before_access(self):
+        valid = dict(filename='TEST.pdf', mimeType='application/pdf', data=b'TEST')
+        for files in [[dict(valid, mimeType='MESSAGE/rfc822')], [dict(valid, mimeType='multipart/mixed')],
+                      [dict(valid, filename='bad:name')], [dict(valid, filename='=?utf-8?q?TEST?=')],
+                      [dict(valid, extra=True)], [valid]*6,
+                      [valid, dict(valid, filename='test.PDF')], [dict(valid, data='TEST')]]:
+            with self.assertRaises(gmail.GmailError):
+                self.client.send(PAYLOAD, confirmed=True, attachments=files)
+        self.factory.assert_not_called()
 
     def test_no_send_retries_or_sensitive_errors(self):
         responses = self.respond(PROFILE, (503, b'TEST private'))

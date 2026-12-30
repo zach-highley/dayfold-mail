@@ -21,7 +21,7 @@ import termios
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from providers import gmail, gmail_cache, google_auth, standard_mail
+from providers import gmail, gmail_cache, google_auth, outgoing, standard_mail
 from providers.connections import Connections
 
 
@@ -167,6 +167,8 @@ def read(client, uid, part):
     reply = parseaddr(headers.get('reply-to') or headers.get('from', ''))[1]
     visible = {key: data[key] for key in ('to', 'cc')} if (
         'to' in data and 'cc' in data and gmail._address(reply)) else {}
+    if isinstance(data.get('blocks'), list) and data['blocks']:
+        visible['blocks'] = data['blocks']
     return dict(text=data['text'], replyTo=clean(reply), **visible, attachments=[
         dict(part=str(i), name=filename(entry), size=entry['size'])
         for i, entry in enumerate(attachments, 1)])
@@ -192,7 +194,7 @@ class Bridge:
                 if account.info['provider'] != 'Google' or threads[summary.get('threadId')] != 1:
                     row['routine'] = False
                 check(row['id'] not in ids)
-                ids[row['id']] = (account.id, uid)
+                ids[row['id']] = (account.id, uid, row['subject'])
                 rows.append(row)
         rows.sort(key=lambda row: row['time'], reverse=True)
         snapshot = dict(at=int(time.time()), indexTime=start, items=rows,
@@ -209,13 +211,26 @@ class Bridge:
         account = self.accounts[target['id']]
         check(account.info['address'] == target['address'])
         if action == 'read':
-            owner, uid = self.ids[request['item']['id']]
+            owner, uid, _ = self.ids[request['item']['id']]
             check(owner == account.id)
             return read(account.client(), uid, request.get('part', ''))
         check(action == 'send' and account.allow_send and request.get('confirmed') is True)
-        message = request['message']
-        check(message['from'] == account.info['address'])
-        receipt = account.client().send(message, confirmed=True)
+        check(set(request) == {'action', 'account', 'message', 'confirmed'})
+        check(isinstance(request['message'], dict))
+        message = request['message'].copy()
+        reply = message.pop('replyId', '')
+        attachments = outgoing.decode(message.pop('attachments', []))
+        check(set(message) == {'from', 'to', 'cc', 'bcc', 'subject', 'text'})
+        check(message['from'] == account.info['address'] and isinstance(reply, str))
+        options = {}
+        if reply:
+            check(re.fullmatch(r'[0-9a-f]{32}', reply))
+            owner, uid, subject = self.ids[reply]
+            check(owner == account.id and subject and message['subject'] in (subject, 'Re: ' + subject))
+            options['reply_to'] = uid
+        if attachments:
+            options['attachments'] = attachments
+        receipt = account.client().send(message, confirmed=True, **options)
         check(receipt and receipt.get('id'))
         return True
 

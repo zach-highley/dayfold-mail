@@ -1,5 +1,6 @@
 'use strict';
 const http=require('node:http');
+const inboxPolicy=require('./public/inbox-policy.js');
 const {DatabaseSync}=require('node:sqlite');
 
 const MODEL='gpt-oss:20b';
@@ -47,7 +48,7 @@ function current(snapshot,now) {
     now-snapshot.indexTime>=-60&&now-snapshot.indexTime<=3600;
 }
 function eligible(r,now) {
-  return r.routine===true&&r.categorySource!=='manual'&&r.old===true&&r.unread===false&&r.flagged===false&&
+  return r.routine===true&&r.categorySource!=='manual'&&r.categorySource!=='ai'&&!r.needsReply&&r.subfilter!=='service'&&r.old===true&&r.unread===false&&r.flagged===false&&
     r.important===false&&r.priority===false&&!r.protected&&!r.reason&&
     Number.isSafeInteger(r.time)&&r.time>0&&r.time<now-30*DAY&&
     typeof r.header==='string'&&/^[^\s<>@]+@[^\s<>@]+$/.test(r.header);
@@ -95,9 +96,12 @@ function assistant(file,choices,request=local) {
     if(ids.size!==snapshot.items.length)return 0;
     // Any prior choice, including undo, takes precedence over automated cleanup.
     const touched=new Set(choices.list(ids).map(c=>c.id));
+    for (const mark of snapshot.marks || []) if(mark.state==='unread')touched.add(mark.id);
+    if(snapshot.delivery&&!inboxPolicy.valid(snapshot.delivery))return 0;
     let changed=0;
     for(const r of snapshot.items){
       if(touched.has(r.id)||!eligible(r,now))continue;
+      if(r.subfilter&&inboxPolicy.setting(r.category+'.'+r.subfilter,snapshot.delivery)===false)continue;
       const patch={id:r.id,rev:0,star:false,later:0,done:true};
       if(choices.set(patch,ids,now,{cleanup:true})===200)changed++;
       if(changed===50)break; // Bound synchronous SQLite work on each timer callback.

@@ -1,0 +1,120 @@
+/* The editor and review share the same pinned title bar and scroll region. */
+dialog.composer[open]{
+ --compose-pad:24px;--compose-bar:color-mix(in srgb,var(--bg) 60%,var(--soft));
+ display:flex;flex-direction:column;width:min(736px,94vw);height:min(706px,90dvh);
+ max-width:none;max-height:none;padding:0;overflow:hidden;border:1px solid var(--edge);background:var(--bg)
+}
+.composer>h2{display:none}
+.composer :is(.compose-bar,.compose-foot){flex:none;background:var(--compose-bar);gap:10px;align-items:center}
+.composer .compose-bar{
+ display:grid;grid-template-columns:1fr auto 1fr;min-height:64px;padding:8px 16px;border-bottom:1px solid var(--edge)
+}
+.composer .compose-bar #dismiss{margin:0;justify-self:start;color:var(--blue)}
+#composeTitle{font-size:1.2rem;font-weight:640;letter-spacing:-.35px;margin:0;text-align:center}
+.composer button{width:auto;min-height:36px;padding:6px 10px;font-size:.96rem;white-space:normal;color:var(--blue)}
+.composer button.primary:enabled{color:var(--bg)}
+.composer button.primary{justify-self:end;padding-inline:18px;font-weight:600}
+.composer .compose-scroll{
+ display:flex;flex-direction:column;flex:1;min-height:0;padding:0 var(--compose-pad);overflow:auto;
+ overscroll-behavior:contain;scroll-padding-block:12px
+}
+.composer .compose-scroll>:not(textarea){flex:none}
+.compose-field,.review-row{display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--edge)}
+.compose-field label,.review-row>span{
+ display:block;padding:0;flex:none;width:4.5em;border:0;color:var(--sub);font-size:.96rem
+}
+.compose-field input,.compose-field select{
+ flex:1;min-width:0;width:100%;max-width:100%;font-size:1rem;padding:8px 4px;
+ background:transparent;border-radius:5px
+}
+.compose-field #subject{font-weight:550}
+.compose-field:focus-within{border-color:var(--blue)}
+.compose-field #showCopies{font-size:.93rem;white-space:nowrap;padding-inline:8px;margin-right:-8px}
+.composer #text{
+ flex:1;resize:none;min-height:170px;border:0;outline:none;display:block;padding:20px 0 16px;
+ font:1.067rem/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+ background:transparent;color:var(--text);border-radius:0
+}
+.composer #text::placeholder{color:var(--hint);opacity:1}
+.composer #text:focus-visible{box-shadow:inset 0 1px var(--blue)}
+.composer :is(input,select):focus-visible{outline:2px solid var(--blue);outline-offset:0}
+.composer .compose-foot{
+ display:flex;min-height:56px;padding:8px 14px;border-top:1px solid var(--edge);
+ color:var(--sub);font-size:.88rem
+}
+.compose-foot :is(#save,#manageSender,#attach,#edit){flex:none}
+.compose-foot #save{margin-left:auto}
+.compose-foot #attach{display:inline-flex}
+#composeStatus{padding:0 4px;min-width:0;line-height:1.4}
+.composer :is(#saveProblem,#threadInfo,#fileStatus){
+ color:var(--sub);padding:10px 0 0;font-size:.9rem;line-height:1.45
+}
+.composer #saveProblem{background:var(--compose-bar);padding:10px var(--compose-pad);border-top:1px solid var(--edge)}
+.composer :is(#saveProblem,#threadInfo,#fileStatus,#attachedFiles):empty{display:none}
+.composer #fileStatus,.composer .negative{color:light-dark(#ad2725,#ffa099)}
+#attachedFiles{padding:14px 0 6px}
+.file-heading{font-size:.87rem;color:var(--sub);margin-bottom:8px}
+.draft-file{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--soft);
+ padding:3px 4px;border-radius:10px;margin-top:5px
+}
+.draft-file button[data-download]{flex:1;min-width:0;justify-content:flex-start;text-align:left;gap:12px}
+.draft-file span{min-width:0}
+.draft-file bdi{display:block;color:var(--text);font-weight:520;overflow-wrap:anywhere}
+.draft-file small,.draft-owner{display:block;margin-top:2px;color:var(--sub);font-size:.85rem}
+.draft-file button[data-remove]{flex:none;color:var(--sub)}
+.composer :is(.remove-choice,#discardChoice){
+ display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:.93rem;line-height:1.4;
+ padding:10px 0;border-top:1px solid var(--edge)
+}
+.composer :is(.remove-choice,#discardChoice)>span{flex:1 1 50%;min-width:0}
+.composer #discardChoice{padding-inline:var(--compose-pad)}
+.review-row{padding-block:10px;align-items:baseline;line-height:1.5}
+.review-row bdi{min-width:0;overflow-wrap:anywhere}
+.review-subject{padding:0;margin:20px 0 0;font-size:1.4rem;line-height:1.25;letter-spacing:-.42px;border:0}
+.review-body{font-size:1.067rem;line-height:1.55;white-space:pre-wrap;padding:16px 0 28px;unicode-bidi:plaintext}
+[data-draft]{text-align:left}
+[data-draft]>.clip{flex:1}
+[data-draft]>.meta{flex:none}
+[data-draft]>svg{color:var(--sub);width:16px}
+@media(max-width:680px){
+ dialog.composer[open]{--compose-pad:17px;width:100vw;height:100dvh;border-radius:0;border:none;margin:0}
+ .composer .compose-bar{min-height:calc(58px + env(safe-area-inset-top));padding:calc(5px + env(safe-area-inset-top)) 10px 5px;gap:4px}
+ .composer .compose-foot{padding:5px 8px calc(5px + env(safe-area-inset-bottom));gap:4px}
+ .composer button{min-height:44px;padding-inline:7px;font-size:1.033rem}
+ .composer button.primary{padding-inline:14px;min-height:38px;border-radius:19px}
+ .compose-field,.review-row{min-height:50px;gap:6px}
+ .compose-field label,.review-row>span{width:4em}
+ .compose-field input,.compose-field select{font-size:max(16px,1.067rem)}
+ .composer #text{font-size:max(16px,1.133rem);min-height:220px}
+ .compose-foot #attach{min-width:44px;justify-content:center}
+ .compose-foot #attach svg{width:22px;height:22px}
+ .compose-foot #attach span{display:none}
+ #composeTitle{font-size:1.133rem}
+ .composer #saveProblem{padding-block:7px}
+ .compose-foot :is(#save,#manageSender){flex:0 1 auto}
+ .composer #composeStatus{flex:1;text-align:center}
+}
+@media(max-width:365px){
+ .composer .compose-bar{grid-template-columns:auto minmax(0,1fr) auto;padding-inline:7px}
+ .composer button.primary{padding-inline:11px}
+ .composer .compose-foot{flex-wrap:wrap;justify-content:space-between}
+ .compose-foot #composeStatus:not(:empty){order:3;flex-basis:100%;padding-bottom:4px}
+}
+@media(max-height:485px){
+ dialog.composer[open]{height:100dvh;overflow:auto}
+ .composer .compose-scroll{min-height:148px}
+}
+
+@media(min-width:681px){
+ #attachedFiles:not(:empty){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
+ #attachedFiles :is(.file-heading,.remove-choice){grid-column:1/-1}
+ .draft-file:nth-child(2):last-child{grid-column:1/-1}
+ .draft-file button[data-remove]{padding-inline:6px}
+}
+.composer #detachReply{align-self:flex-start;padding-inline:0}
+
+.compose-bar #edit{justify-self:end}
+.compose-foot #confirm{margin-left:auto;flex:none}
+.compose-foot:has(#confirm){flex-wrap:nowrap;padding-inline:var(--compose-pad)}
+.compose-foot:has(#confirm) span{line-height:1.4}

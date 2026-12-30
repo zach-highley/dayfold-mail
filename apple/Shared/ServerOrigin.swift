@@ -41,6 +41,22 @@ struct ServerOrigin: Equatable {
         return (url.port ?? standard) == (self.url.port ?? standard)
     }
 
+    // Only the server root hosts the Dayfold UI. API responses and assets must
+    // never become a new page with native privileges. Settings uses fragments.
+    func allowsDocument(_ url: URL?) -> Bool {
+        guard allows(url), let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return false }
+        return ["", "/"].contains(parts.percentEncodedPath) && parts.query == nil
+    }
+
+    func allowsMainFrame(_ main: Bool, request: URL?, page: URL?,
+                         scheme: String, host: String, port: Int) -> Bool {
+        let standard = scheme == "https" ? 443 : 80
+        return main && allowsDocument(request) && allowsDocument(page)
+            && scheme == url.scheme && host == url.host
+            && (port == 0 ? standard : port) == (url.port ?? standard)
+    }
+
     func allowsBlob(_ url: URL?) -> Bool {
         guard let url, url.scheme == "blob" else { return false }
         return allows(URL(string: String(url.absoluteString.dropFirst(5))))

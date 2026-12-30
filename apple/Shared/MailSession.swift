@@ -20,6 +20,11 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     let webView: WKWebView
     let origin: ServerOrigin
     let intelligence: IntelligenceBridge
+    let browser: BrowserLinks
+    private let pictures: PictureBridge
+    #if os(macOS)
+    private let picker: AttachmentPicker
+    #endif
     @Published var askForAI = false
     @Published var showServer = false
     private let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -37,6 +42,11 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     init(origin: ServerOrigin) {
         self.origin = origin
         intelligence = IntelligenceBridge(origin: origin)
+        browser = BrowserLinks(origin: origin)
+        pictures = PictureBridge(origin: origin)
+        #if os(macOS)
+        picker = AttachmentPicker(origin: origin)
+        #endif
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(intelligence, contentWorld: .page, name: "dayfoldAI")
@@ -47,6 +57,12 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
         intelligence.ask = { [weak self] in self?.askForAI = true }
         intelligence.openServer = { [weak self] in self?.showServer = true }
         webView.navigationDelegate = self
+        browser.install(on: webView)
+        pictures.install(on: webView)
+        #if os(macOS)
+        // iOS already handles file inputs with Safari's native picker.
+        webView.uiDelegate = picker
+        #endif
         webView.allowsLinkPreview = false
         load()
     }
@@ -62,7 +78,7 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     var ready: Bool { !loading && problem == nil }
 
     func activate(_ control: Control) {
-        guard ready, origin.allows(webView.url) else { return }
+        guard ready, origin.allowsDocument(webView.url) else { return }
         // Run in an isolated world, with no message data crossing the bridge.
         let script = """
         if (location.origin !== expected || document.querySelector('dialog[open]')) return;
@@ -79,7 +95,7 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
 
     func checkEditor(_ completion: @escaping (EditState) -> Void) {
         guard let url = webView.url else { return completion(.clear) }
-        guard origin.allows(url) else { return completion(.unknown) }
+        guard origin.allowsDocument(url) else { return completion(.unknown) }
         let script = """
         if (location.origin !== expected) return 'unknown';
         const editor = document.querySelector('dialog.composer[open]');
@@ -131,21 +147,13 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let target = action.request.url
-        // Only a tapped link to the exact account setup page can leave the view.
-        if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
-           action.targetFrame == nil, origin.allows(action.sourceFrame.request.url),
-           target?.absoluteString == origin.authority + "/#connections", let target {
-            decisionHandler(.cancel)
-            #if os(macOS)
-            NSWorkspace.shared.open(target)
-            #else
-            UIApplication.shared.open(target)
-            #endif
-            return
-        }
-        if action.shouldPerformDownload && (origin.allows(target) || origin.allowsBlob(target)) {
+        // BrowserLinks handles trusted anchor taps separately. No new window
+        // or cross-origin navigation is ever permitted inside the web view.
+        if action.shouldPerformDownload && action.sourceFrame.isMainFrame
+            && origin.allowsDocument(action.sourceFrame.request.url)
+            && (origin.allows(target) || origin.allowsBlob(target)) {
             decisionHandler(.download)
-        } else if action.targetFrame?.isMainFrame == true && origin.allows(target) {
+        } else if action.targetFrame?.isMainFrame == true && origin.allowsDocument(target) {
             decisionHandler(.allow)
         } else {
             decisionHandler(.cancel)
@@ -154,7 +162,7 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        guard response.isForMainFrame && origin.allows(response.response.url) else {
+        guard response.isForMainFrame && origin.allowsDocument(response.response.url) else {
             problem = "The server returned an address outside this connection."
             return decisionHandler(.cancel)
         }
@@ -166,6 +174,11 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        browser.cancel()
+        pictures.cancel()
+        #if os(macOS)
+        picker.cancel()
+        #endif
         intelligence.cancel()
         askForAI = false
     }
@@ -184,6 +197,11 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        browser.cancel()
+        pictures.cancel()
+        #if os(macOS)
+        picker.cancel()
+        #endif
         problem = "The mail view stopped responding. Reload to reconnect."
     }
 

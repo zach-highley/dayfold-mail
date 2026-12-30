@@ -7,6 +7,7 @@ explicit confirmation for this message. No credential persistence, redirects or 
 
 import base64
 from contextlib import closing
+from email.header import decode_header, make_header
 from email.message import EmailMessage
 from email.policy import SMTP, default
 from email.utils import formatdate, make_msgid
@@ -15,6 +16,12 @@ from http.client import HTTPSConnection
 import json
 import re
 from urllib.parse import urlencode
+
+if __package__:
+    from . import outgoing, reader
+else:
+    import outgoing
+    import reader
 
 
 class GmailError(Exception):
@@ -142,11 +149,60 @@ def _summary(data):
         raise GmailError() from None
 
 
-def _parts(part):
+def _parts(part, depth=0):
+    _check(depth <= 32)
     yield part
     if part.get('mimeType', '').lower().startswith('multipart/'):
+        if depth and (part.get('filename') or
+                      _headers(part).get('content-disposition', '').strip().lower().startswith('attachment')):
+            return
         for child in part.get('parts', []):
-            yield from _parts(child)
+            yield from _parts(child, depth + 1)
+
+
+HTML_LIMIT = 1024 * 1024
+_RASTER = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp'}
+
+
+def image_part(kind, name, headers, number, cids):
+    """Bind only unambiguous image IDs to this message's visible part numbers."""
+    if kind not in _RASTER:
+        return name or 'attachment'
+    for value in headers:
+        match = re.fullmatch(r'(?:<([^<>\s]{1,512})>|([^<>\s]{1,512}))', str(value).strip())
+        if match:
+            key = match[1] or match[2]
+            cids[key] = str(number) if key not in cids and len(headers) == 1 else None
+    return name or f'image-{number}.{_RASTER[kind]}'
+
+
+def rich_body(html, cids):
+    """Only return projected reader blocks. Never forward raw HTML or provider IDs."""
+    if not html or len(html) > HTML_LIMIT:
+        return {}
+    blocks = reader.reader_blocks(html, {cid: part for cid, part in cids.items() if part})
+    return {'blocks': blocks} if blocks else {}
+
+
+def html_fallback(markup, parser):
+    """Bound HTML-only previews and make any omission visible to the reader."""
+    clipped = len(markup) > HTML_LIMIT
+    try:
+        parser.feed(markup[:HTML_LIMIT])
+        parser.close()
+    except (AssertionError, ValueError, OverflowError):
+        clipped = True
+    text = ''.join(parser.chunks).strip()
+    return (text + '\n\n[Message clipped]').strip() if clipped else text
+
+
+def _decode_body(raw, content_type):
+    info = EmailMessage()
+    info['Content-Type'] = re.sub(r'\r?\n[ \t]+', ' ', content_type)
+    try:
+        return raw.decode(info.get_content_charset('utf-8'), errors='replace')
+    except (LookupError, ValueError):
+        return raw.decode('utf-8', errors='replace')
 
 
 class _Text(HTMLParser):
@@ -158,13 +214,13 @@ class _Text(HTMLParser):
         self.chunks = []
 
     def handle_starttag(self, tag, attrs):
-        if tag in ('style', 'script', 'head', 'template'):
+        if tag in ('style', 'script', 'head', 'template', 'svg'):
             self.hidden += 1
         elif tag in ('br', 'p', 'div', 'li', 'tr') and not self.hidden:
             self.chunks.append('\n')
 
     def handle_endtag(self, tag):
-        if tag in ('style', 'script', 'head', 'template'):
+        if tag in ('style', 'script', 'head', 'template', 'svg'):
             self.hidden = max(self.hidden - 1, 0)
 
     def handle_data(self, data):
@@ -249,51 +305,70 @@ class Gmail:
         return _decode(data.get('data'))
 
     def message(self, message_id):
-        """Full message with lowercase headers, untrusted plain text and attachment metadata."""
+        """Full message with untrusted text, optional reader blocks and attachment metadata."""
         data = self._full(message_id)
         try:
             result = _summary(data)
             result.update(reply_fields((h['name'], h['value']) for h in data['payload'].get('headers', [])))
             result['attachments'] = []
-            text, html = [], []
+            bodies, cids = [], {}
             for i, part in enumerate(_parts(data['payload'])):
+                _check(i < 512)
                 kind, name, body = part['mimeType'].lower(), part.get('filename', ''), part.get('body', {})
                 if kind.startswith('multipart/'):
                     continue
                 headers = _headers(part)
                 aid = body.get('attachmentId')
                 if name or kind not in ('text/plain', 'text/html') or (
-                        headers.get('content-disposition', '').lower().startswith('attachment')):
+                        headers.get('content-disposition', '').lstrip().lower().startswith('attachment')):
+                    ids = [h['value'] for h in part.get('headers', []) if h['name'].lower() == 'content-id']
+                    name = image_part(kind, name, ids, len(result['attachments']) + 1, cids)
                     result['attachments'].append(dict(id=_id(aid) if aid else f'inline:{i}',
                                                        filename=name, mimeType=kind, size=body.get('size', 0)))
-                    continue
-                if kind == 'text/html' and any(text):
-                    continue
-                raw = self.attachment(message_id, aid) if aid else _decode(body.get('data', ''))
-                info = EmailMessage()
-                info['Content-Type'] = re.sub(r'\r?\n[ \t]+', ' ', headers.get('content-type', kind))
-                charset = info.get_content_charset('utf-8')
-                try:
-                    decoded = raw.decode(charset, errors='replace')
-                except (LookupError, ValueError):
-                    decoded = raw.decode('utf-8', errors='replace')
-                (text if kind == 'text/plain' else html).append(decoded)
-            if not any(text) and html:
-                parser = _Text()
-                parser.feed('\n'.join(html))
-                parser.close()
-                text = [''.join(parser.chunks).strip()]
-            result['text'] = '\n'.join(text)
+                else:
+                    bodies.append((kind == 'text/html', headers.get('content-type', kind), body))
+            result.update(self._body(message_id, bodies, cids))
             return result
         except GmailError:
             raise
         except Exception:
             raise GmailError() from None
 
+    def _body(self, message_id, bodies, cids):
+        # Prefer the sender's text fallback regardless of MIME order. Gmail
+        # sometimes stores a body separately, even for a small alternative.
+        text, html = [], []
+        fetched = html_size = 0
+        for rich, content_type, body in sorted(bodies, key=lambda item: item[0]):
+            if rich and text and html_size + body.get('size', 0) > HTML_LIMIT:
+                return {'text': '\n'.join(text)}
+            aid = body.get('attachmentId')
+            try:
+                if aid:
+                    fetched += 1
+                    _check(fetched <= 8)
+                raw = self.attachment(message_id, aid) if aid else _decode(body.get('data', ''))
+                decoded = _decode_body(raw, content_type)
+            except (GmailError, ValueError):
+                if rich and text:
+                    return {'text': '\n'.join(text)}
+                raise
+            if rich:
+                html.append(decoded[:HTML_LIMIT + 1 - html_size])
+                html_size += len(decoded)
+                if html_size > HTML_LIMIT:
+                    break
+            elif decoded.strip():
+                text.append(decoded)
+        markup = '\n'.join(html)
+        if not text and markup:
+            text = [html_fallback(markup, _Text())]
+        return dict(text='\n'.join(text), **rich_body(markup, cids))
+
     def send(self, payload, *, confirmed=False, reply_to=None, attachments=()):
         """Submit once. payload keys: from, to/cc/bcc (lists), subject, text.
 
-        reply_to is a Gmail message ID. Use its exact subject. attachments are dicts
+        reply_to is a Gmail message ID. Keep its subject or add Re:. Attachments are dicts
         with filename, mimeType and data (bytes). Returns id and threadId on acceptance.
         """
         if confirmed is not True:
@@ -305,10 +380,12 @@ class Gmail:
             if reply_to is not None:
                 original = self._get('messages/' + _id(reply_to), format='metadata',
                                      metadataHeaders=['Subject', 'Message-ID', 'References'])
-                _check(original['id'] == reply_to)
+                labels = original.get('labelIds')
+                _check(original['id'] == reply_to and isinstance(labels, list) and 'INBOX' in labels
+                       and not {'TRASH', 'SPAM', 'DRAFT'}.intersection(labels))
                 _reply(message, _headers(original['payload']))
                 body['threadId'] = _id(original['threadId'])
-            body['raw'] = base64.urlsafe_b64encode(message.as_bytes()).decode('ascii')
+            body['raw'] = base64.urlsafe_b64encode(message.as_bytes(policy=WIRE)).decode('ascii')
             sent = _request(self._token, 'messages/send', body=json.dumps(body).encode('ascii'))
             return {'id': _id(sent['id']), 'threadId': _id(sent['threadId'])}
         except GmailError:
@@ -317,12 +394,25 @@ class Gmail:
             raise GmailError('Gmail send not confirmed') from None
 
 
+# Long provider IDs must remain literal ASCII tokens in References, even when
+# they exceed the email package's default 78-column folding point.
+WIRE = SMTP.clone(cte_type='7bit', max_line_length=998)
+
+
 def _reply(message, headers):
-    _check(headers.get('subject', '') == str(message['Subject']))
-    parent = headers['message-id']
-    refs = headers.get('references', '').split()
-    pattern = r'<[^<>@\s]+@[^<>@\s]+>'
-    _check(all(re.fullmatch(pattern, item) and item.isascii() and _header(item) for item in refs + [parent]))
+    subject = headers.get('subject', '')
+    if '=?' in subject:
+        subject = str(make_header(decode_header(subject)))
+    subject = ' '.join(subject.split())
+    _check(subject and str(message['Subject']) in (subject, 'Re: ' + subject))
+    parent = headers.get('message-id', '').strip(' \t')
+    chain = re.sub(r'\r?\n[ \t]+', ' ', headers.get('references', '')).replace('\t', ' ')
+    _check(_header(chain) and chain.isascii() and len(chain) <= 65536)
+    refs = chain.split()
+    atom = r"[a-zA-Z0-9!#$%&'*+/=?^_{|}~.-]+"
+    for item in refs + [parent]:
+        _check(len(item) <= 705 and re.fullmatch('<' + atom + '@' + atom + '>', item)
+               and not re.search(r'<\.|\.@|@\.|\.>|\.\.', item))
     message['In-Reply-To'] = parent
     message['References'] = ' '.join(refs + [parent])
 
@@ -357,13 +447,12 @@ def _compose(payload, sender, attachments):
     message['Subject'] = payload['subject']
     _check(str(message['Subject']) == payload['subject'])
     message.set_content(payload['text'])
-    total = 0
+    outgoing.validate(attachments)
     for item in attachments:
         name, kind, content = item['filename'], item['mimeType'], item['data']
-        _check(_header(name) and name and '/' not in name and '\\' not in name)
-        _check(re.fullmatch(r'[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+', kind) and isinstance(content, bytes))
-        total += len(content)
-        _check(total <= 25_000_000)
         major, minor = kind.split('/')
         message.add_attachment(content, maintype=major, subtype=minor, filename=name)
+        # An RFC 2047-looking filename may be decoded by the email library.
+        # Never substitute a different name for the one the user reviewed.
+        _check(message.get_payload()[-1].get_filename() == name)
     return message

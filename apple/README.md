@@ -16,13 +16,35 @@ Enter the trusted Dayfold server origin, including its port if needed. For examp
 
 Administrators can set the string key `DayfoldServerURL` in managed app configuration or forced preferences. A regular, editable user default with the same key supplies a starting address. The gear opens Settings. Use Server settings to change the address and Reload to refresh the current session. Disconnect clears the saved address and ends the browser session. A managed device can restart its session while keeping its assigned address.
 
+**Privacy** and **Support** are available on the connection screen and under **Server settings**.
+
 The client loads the existing Dayfold interface through a nonpersistent web view. The server provides mail access and authentication. Navigation stays on the configured origin. Use the server's own attachment controls to save files up to 25 MiB through the system file picker. Downloading temporarily stages data in the app's sandbox. A saved copy remains wherever you export it.
 
 Configure email addresses in **Mail accounts**. Google sign-in opens in the system browser on your device. Return to Dayfold and check the account status. See [Connecting accounts](../SETUP.md) and the [server trust requirements](../SECURITY.md).
 
+## Attach files to a draft
+
+Choose a sender that supports attachments, then select **Attach files**. On Mac, choose files in the system Open panel and select **Attach**. On iPhone and iPad, use the system file or photo chooser. You can add up to five files totaling 8 MiB. Review the attachment list before sending.
+
+Selected files are saved with the draft on your configured server. Canceling the chooser keeps the current list. Forwarding starts without attachments. Add any files you want to include yourself.
+
+The native client loads the Dayfold page only at the root of the configured server. WebKit uses the [system picker on iOS](https://developer.apple.com/documentation/webkit/wkuidelegate/webview(_:runopenpanelwith:initiatedbyframe:completionhandler:)). On Mac, the app presents an [Open panel](https://developer.apple.com/documentation/appkit/nsopenpanel) for the main document and cancels an outstanding request on navigation. The client does not expose a file path or disk access API to page scripts.
+
+## Inspect a link
+
+Tap a link in a message to inspect the destination. Choose **Copy address**, **Cancel**, or **Open in browser**. Dayfold limits opening to HTTP and HTTPS addresses with ordinary public domain names and standard ports. Some addresses, including IP literals, internationalized domains and private service names, are available only to copy.
+
+Choosing **Open in browser** asks the system to look up the hostname. Dayfold declines the request if any returned address is private or the lookup fails. The system handles subsequent navigation, including redirects. A public address can still lead to a harmful site. Check the full address before continuing.
+
+## Pictures in a message
+
+Dayfold can display pictures included in the message. Pictures hosted elsewhere stay off until you tap **Load Pictures** for that message. Loading them can reveal your IP address and the time you opened the message to the sender. Even a picture address can identify you.
+
+The native app requests up to eight distinct public HTTPS pictures, two at a time. It sends no cookies, credentials or referring address and follows no redirects. It accepts JPEG, PNG, GIF and WebP images up to 1 MiB and 8 megapixels. The app displays a resized still image. If a request is blocked, times out or exceeds a limit, the reader shows the description or “Picture unavailable.”
+
 ## Mail controls
 
-The Mac toolbar has Today, Commands, Compose and Reload. On iPhone and iPad, open the ellipsis menu for Today, Commands and Reload. Use the pencil in the inbox to compose.
+The Mac toolbar has Daily Brief, Commands, Compose and Reload. On iPhone and iPad, open the ellipsis menu for Daily Brief, Commands and Reload. Use the pencil in the inbox to compose. **Daily Brief** opens a summary of recent inbox activity.
 
 | Shortcut | Action |
 | --- | --- |
@@ -49,7 +71,15 @@ Run the URL checks without starting a server or opening mail.
 out=$(mktemp -d)
 xcrun swiftc Shared/ServerOrigin.swift Tests/OriginTests.swift -o "$out/origin-tests"
 "$out/origin-tests"
+xcrun swiftc -swift-version 5 -parse-as-library Shared/ServerOrigin.swift Shared/AttachmentPicker.swift Tests/AttachmentPickerTests.swift -o "$out/panel-tests"
+"$out/panel-tests"
+xcrun swiftc -swift-version 5 -parse-as-library Shared/ServerOrigin.swift Shared/BrowserAddress.swift Tests/BrowserAddressTests.swift -o "$out/link-tests"
+"$out/link-tests"
+xcrun swiftc -swift-version 5 -parse-as-library Shared/ServerOrigin.swift Shared/BrowserAddress.swift Shared/PictureData.swift Shared/PictureLoader.swift Tests/PictureTests.swift -o "$out/picture-tests"
+"$out/picture-tests"
 ```
+
+To check authenticated inline pictures in WebKit on Mac, run `python3 Tests/test_picture_reader.py`. It starts a temporary loopback server, requests a TEST icon using a disposable cookie and verifies that the real reader displays the image as a same-origin blob.
 
 Test input limits without generating text. Add the last command on a supported Mac to classify fictional TEST mail and generate a brief and reply. The model's answers can vary.
 

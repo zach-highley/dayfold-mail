@@ -3,7 +3,7 @@ const controls = document.querySelector('#layouts fieldset');
 const screen = document.querySelector('picture img');
 const phone = document.querySelector('picture source');
 const descriptions = {
-  harbor: 'Harbor shows all inboxes with unread counts, automatic filters and a message about cover proofs.',
+  harbor: 'Harbor shows all inboxes with unread counts, automatic filters and a print workshop invitation with a harbor illustration.',
   nightshift: 'Nightshift shows the same inbox in dark mode.',
   paper: 'Paper shows the inbox in warm tones.'
 };

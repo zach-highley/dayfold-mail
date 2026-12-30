@@ -1,0 +1,67 @@
+/* The sidebar stays flat. Details live with the list they narrow. */
+#tabs{overflow-x:auto;scrollbar-width:none;overscroll-behavior:contain;min-width:0;flex:none;scroll-padding-inline:12px}
+#tabs::-webkit-scrollbar{display:none}
+#tabs button{flex:none;padding:6px 11px;border-radius:14px;font-size:.84rem;gap:5px}
+#tabs button span{font-size:.76rem;color:inherit;font-variant-numeric:tabular-nums;opacity:.85}
+#tabs button[aria-pressed=true]{font-weight:600}
+#tabs input{width:auto}
+#tools #back:disabled{display:none}
+#tools button:disabled{opacity:.65}
+#filters [data-view=cat-other] svg{color:var(--sub)}
+#views [data-view=asks] svg{color:var(--blue)}
+#dialog .action-description{font-size:.9rem;margin:12px 9px 5px;line-height:1.45;color:var(--sub)}
+#dialog .phone-nav{display:none}
+#dialog .delivery-row{gap:6px;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;min-height:49px;padding:2px 14px}
+.delivery-row .pref-row{min-width:0;gap:8px;padding:8px 0;display:flex;justify-content:flex-start;flex-wrap:nowrap}
+.delivery-row .pref-row span{min-width:0;overflow-wrap:anywhere;text-align:left}
+.delivery-row .pref-row small{margin-left:auto;font-variant-numeric:tabular-nums}
+.delivery-row select{width:auto;color:var(--blue);font-weight:500;background:transparent;padding:4px 2px;font-size:.87rem;min-height:38px;max-width:100%;border:0}
+.delivery-row select option{background:var(--bg);color:var(--text)}
+.delivery-row select:disabled{color:var(--sub)}
+.delivery-row select:focus-visible{outline:2px solid var(--blue);border-radius:6px}
+.delivery-row+.delivery-row{border-top:1px solid var(--edge)}
+#dialog .delivery-row .pref-row{border:0}
+#dialog #undoDelivery{color:var(--blue);justify-content:flex-start;padding-left:0}
+#dialog .delivery-area{container-type:inline-size}
+@container(max-width:21rem){
+ #dialog .delivery-row{grid-template-columns:minmax(0,1fr);gap:0;padding:5px 12px}
+ #dialog .delivery-row .pref-row{min-height:32px;padding:0}
+ #dialog .delivery-row select{margin-left:22px;width:calc(100% - 22px);font-size:1rem}
+}
+@container(max-width:26rem){
+ #tools{gap:3px;padding-inline:5px}
+ #tools .tool-group+.tool-group:not(:last-child){padding-left:0}
+ #tools .tool-group+.tool-group:not(:last-child)::before{display:none}
+ #tools button{padding-inline:4px}
+}
+@media(max-width:450px){
+ #tools{padding-inline:4px;gap:0}
+ #tools .tool-group:last-child{display:none}
+ #tools button{width:clamp(39px,13.6vw,52px);min-height:44px;min-width:0}
+ #dialog .phone-nav{display:flex;justify-content:space-between;gap:4px}
+ #dialog .phone-nav button{flex:1;min-width:0}
+ #tabs button{min-height:38px}
+}
+@media(min-width:741px) and (max-width:898px){
+ #tools{padding:0 6px;gap:4px}
+ #tools button{min-width:32px;min-height:37px;padding:2px}
+}
+@media(max-width:345px){
+ #tools svg{width:19px;height:19px}
+}
+
+#dialog [data-jump] .meta{flex:none;white-space:nowrap}
+
+.delivery-unit+.delivery-unit{border-top:1px solid var(--edge)}
+#dialog .delivery-unit .delivery-children{margin:-4px 0 6px 40px;padding-right:14px}
+#dialog .delivery-children summary{display:list-item;color:var(--blue);padding:6px 0 8px;
+ font-size:.86rem;min-height:30px;list-style:disclosure-closed inside;cursor:pointer}
+#dialog .delivery-children[open] summary{list-style-type:disclosure-open}
+#dialog .delivery-children .delivery-row{padding-inline:0;font-size:.9rem;min-height:45px}
+#dialog .delivery-children .pref-caption{margin:5px 0 12px;padding:0}
+#dialog .delivery-row select{border-radius:7px;background-color:var(--soft);min-height:36px;padding-inline:4px}
+#dialog .delivery-children .delivery-row select{font-size:.85rem;max-width:168px}
+@container(max-width:21rem){
+ #dialog .delivery-unit .delivery-children{margin-left:20px}
+ #dialog .delivery-children .delivery-row select{margin:0;width:100%;max-width:none}
+}

@@ -2,7 +2,7 @@
 
 One inbox for the accounts you already use. Dayfold is a self-hosted mail reader with a shared set of flags, drafts and automatic filters. The Mac, iPhone and iPad clients use the same server. Apple Intelligence can suggest categories, write a short brief and help you reply.
 
-[Explore the interface](https://zach-highley.github.io/dayfold-mail/) · [Apple clients](apple/README.md) · [Privacy and security](SECURITY.md)
+[Explore the interface](https://zach-highley.github.io/dayfold-mail/) · [Support](https://zach-highley.github.io/dayfold-mail/support.html) · [Apple clients](apple/README.md) · [Privacy and security](SECURITY.md)
 
 ![Dayfold in Harbor with fictional TEST mail](docs/harbor.png)
 
@@ -26,9 +26,24 @@ Keep the terminal open. To stop the server, press Control+C. The included server
 
 ## Find your mail
 
-**All Inboxes** shows the combined inbox. The sidebar count is unread mail. **Flagged** brings your flags together with the ones already in your mailbox. **30+ Days** lets you review older mail without moving it. **Today** groups returning reminders, recent messages needing attention and eligible routine mail. A small attention mark highlights recent priority signals. Review may still be needed for messages without one.
+**All Inboxes** shows the available Inbox messages across accounts. Its badge counts unread mail. **Daily Brief** shows arrivals in the last 24 hours, requests, reminders and messages worth a look. **Today** in the message list is a date heading in your time zone. **30+ Days** is a view of older Inbox mail. Dayfold can only display mail still available from its source.
 
-A message has one primary category. Rules find thank-you notes, customer issues, sponsorship proposals, financial notices, travel, updates and personal conversations. Everything else starts in Other. Pick the category beneath a subject to correct it. The correction follows that message across your devices. Choose **Use automatic category** to revert it. No filter creates a provider folder.
+A message belongs to one main filter. **Needs a Reply** and **Flagged** work across all filters. Change a category beneath the subject or use **More** to add a request, mark one answered or return to automatic detection. Corrections sync across your devices. English rules use the available sender, subject and preview. Predictions may miss a request or a trip.
+
+| Filter | What lands here |
+| --- | --- |
+| Personal | Conversations and plans with friends or family |
+| Warm & Fuzzy | Appreciation and encouragement without a clear request |
+| Business Support | Help requests, access problems and customer questions |
+| Sponsorships | Commercial proposals, partnership requests and rate inquiries |
+| Finance | Receipts, bills, purchases, refunds and statements |
+| Travel | Trips grouped by destination and itinerary year when available |
+| News & Alerts | Developer updates, newsletters, account notices and offers |
+| Other | Messages still awaiting a useful category |
+
+Select **Settings → Inbox & filters** to adjust delivery. **Keep in Inbox** is the default. **Filter only** skips the Dayfold Inbox while retaining the filter and search result. Expand **Choose subfilters** to hide receipts while leaving purchases in Inbox. Return an exception to **Default** to follow its parent. **Undo last filter change** restores the previous rules across devices.
+
+A flag protects a message from filtering and cleanup until you explicitly archive it. Important mail, bills, service alerts, requests, reminders, uncertain suggestions and messages you restore also stay visible. **Archive** removes only the Dayfold Inbox entry. It remains in Archive, search, its category and any applicable flag or request lists. Press **E** again to restore it. Dayfold never creates a provider folder or moves anything to Trash.
 
 | Action | Shortcut |
 | --- | --- |
@@ -39,18 +54,29 @@ A message has one primary category. Rules find thank-you notes, customer issues,
 | Change category | L |
 | Compose or reply | C or R |
 | Reply All or Forward | Shift+R or Shift+F |
-| Reminder or Done | H or E |
+| Read or unread | U |
+| Reminder | H |
+| Archive or restore | E |
+| Archive | Delete or Backspace |
 | Shortcut reference | ? |
 
-Try `category:warm`, `from:"Maya Chen" is:unread`, `is:focus`, `is:flagged`, or `subject:booking after:2026-01-01`. Search covers available headers and previews. A date uses your local time zone. Swipe right to flag or left for more actions.
+Try `kind:receipts`, `trip:london`, `is:reply`, `is:archived`, `category:warm`, `from:"Maya Chen" is:unread`, `is:focus`, `is:flagged`, or `subject:booking after:2026-01-01`. Search covers available headers and previews. A date uses your local time zone. Swipe right to flag or left for more actions.
 
-Opening a message preserves its provider read status. Reply All needs a complete, usable set of visible recipients and excludes your own addresses. Forwarding includes plain text. Download attachments separately. Dayfold does not yet attach files to outgoing mail or synchronize provider Sent, Drafts or Archive folders. It is an early release. Keep your provider app available.
+## Reading and replying
+
+Dayfold rebuilds headings, paragraphs, buttons, lists and pictures from supported mail. **Plain text** is available alongside a formatted message. Oversized or unsupported documents may show only text. No scripts or sender styles run. Inspect the address before visiting a link. **Load Pictures** requests remote images for that message. The sender may learn your network address and that you opened the message. Embedded pictures come from the message itself.
+
+Opening a message preserves its provider read status. Once you explicitly open a full message in the foreground, Dayfold marks it read after a short delay. This is separate from the provider. The initial preview, unread-only view and failed loads are exempt. You can turn this off, mark mail unread, undo a change or choose **Use mailbox read status**. Explicit choices take precedence.
+
+Reply All needs a complete set of visible recipients and excludes your own addresses. Direct accounts that allow sending support up to five files totaling 8 MiB. The final review shows the recipients, body and files. A reply can request threading when the original message and sender still match. A forward starts as text without files. Attach anything you want to include.
+
+Dayfold currently syncs the provider Inbox. Drafts and Archive are local to Dayfold. Provider Sent, Drafts and Archive folders are outside this release. Keep provider access available.
 
 ## Settings
 
 - **Mail accounts** shows connection and sending status. See [Connecting accounts](SETUP.md).
-- **Appearance** follows the device. Harbor is light, Nightshift is dark, and Paper is an optional warmer view.
-- **Inbox & filters** includes optional automatic cleanup. When enabled, only eligible, previously untouched, read promotions more than 30 days old move to Done in Dayfold. Flags, important mail, replies, uncertain cases and personal category corrections are protected. Review the change history here to undo individual moves.
+- **Appearance** follows the device. Harbor is light, Nightshift is dark, and Paper is an optional warmer view. Seasonal artwork in the sidebar and brief is on by default. Its switch syncs across devices. It never changes your mail.
+- **Inbox & filters** includes optional automatic cleanup. When enabled, only eligible, previously untouched, read promotions more than 30 days old move to Archive in Dayfold. Flags, important mail, replies, uncertain cases and personal category corrections are protected. Review the change history here to undo individual moves.
 - **AI & privacy** contains the Apple Intelligence beta switch on supported Apple devices. The app asks for confirmation on that device. Each brief uses up to 12 recent previews. A draft reply uses one. During foreground sync, the model can fill gaps in recent categories. The server receives the chosen category. A draft you save goes to your server. A refusal or an unavailable model leaves mail in place. There is no cloud AI fallback.
 
 Review every reply, including the sender, recipients and any claims in suggested text. Sending always requires a second, explicit confirmation. If you lose the receipt, check Sent and Outbox before composing another copy. The server never retries an uncertain submission.
@@ -68,6 +94,9 @@ python3 -B -m unittest discover -s providers -p 'test_*.py'
 ENGINE=webkit LAYOUT=nightshift node test-ui.cjs
 ENGINE=webkit node test-settings.cjs
 ENGINE=webkit node test-accounts-ui.cjs
+ENGINE=webkit node test-reader-ui.cjs
+ENGINE=webkit node test-reading-ui.cjs
+ENGINE=webkit node test-filter-ui.cjs
 ```
 
 The [Apple test guide](apple/README.md) also describes an optional synthetic on-device model check.

@@ -37,7 +37,9 @@ for(let i=0;i<200;i++){
  items.push({id:'d'+i,account:'a'+i%7,sender:name.toLowerCase().replaceAll(' ','.')+'@example.test',name,
    subject:days?subject+' · '+new Date(time*1000).toISOString().slice(5,10):subject,snippet,
    category,categorySource:'rules',categoryRev:0,time,unread:i===2||i===4||i%9===0,
-   priority:i%8===0,reason:'A',old:i>130,header:'test'+i+'@example.test'});
+   needsReply:i===0||i===13,subfilter:category==='updates'?'newsletters':category==='finance'?'statements':'',
+   ...(category==='travel'?{trip:{place:'Lisbon',year:new Date().getFullYear()+1}}:{}),
+   priority:i%8===0,important:false,flagged:false,reason:i%8===0?'A':'',old:i>130,header:'test'+i+'@example.test'});
 }
 items[14].snippet='<img src=x onerror=alert(1)> TEST';
 const supportCount=items.filter(m=>m.category==='support').length;
@@ -120,7 +122,7 @@ const result=()=>({capabilities:{read:true,drafts:true,send:true},at:now,indexTi
  assert.equal(await desktop.textContent('[data-view=inbox] .num'),String(unread));
  assert.equal(await desktop.textContent('[data-view=star] .num'),'2');
  await desktop.focus('[data-view=inbox]');
- await desktop.keyboard.press('ArrowDown');assert.equal(await desktop.evaluate(()=>document.activeElement.dataset.view),'star');
+ await desktop.keyboard.press('ArrowDown');assert.equal(await desktop.evaluate(()=>document.activeElement.dataset.view),'asks');
  await desktop.focus('.row.selected');await desktop.keyboard.press('ArrowDown');
  assert.equal(await desktop.evaluate(()=>document.activeElement.dataset.id),'d1');
  await desktop.keyboard.press('ArrowUp');await desktop.locator('.message-url').waitFor();
@@ -171,7 +173,7 @@ const result=()=>({capabilities:{read:true,drafts:true,send:true},at:now,indexTi
  assert.equal(submissions,0);await phone.click('#confirm');
  await phone.locator('#dialog').waitFor({state:'hidden'});
  assert.equal(submissions,1);await phone.click('#closeMenu');
- await desktop.keyboard.press('Control+k');await desktop.fill('#find','today');await desktop.keyboard.press('Enter');
+ await desktop.keyboard.press('Control+k');await desktop.fill('#find','daily brief');await desktop.keyboard.press('Enter');
  await desktop.locator('#seeFocus').waitFor();await desktop.click('#dismiss');
  await desktop.click('[data-view=cat-support]');
  await desktop.click('#category');
@@ -273,6 +275,6 @@ const result=()=>({capabilities:{read:true,drafts:true,send:true},at:now,indexTi
    await devicePage.close();
  }
  assert.deepEqual(errors,[]);
- console.log('TEST desktop, phone, Reply All, Forward, link inspection, filters, category edits, automatic appearance, cross-device flags, Later, Undo, keyboard, Done, search, safe text and paging passed');
+ console.log('TEST desktop, phone, Reply All, Forward, link inspection, filters, category edits, automatic appearance, cross-device flags, Later, Undo, keyboard, Archive, search, safe text and paging passed');
  }finally{await browser.close()}
 })();

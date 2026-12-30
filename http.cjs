@@ -6,14 +6,14 @@ const fileTypes = {
   '/': 'text/html', '/icon.svg': 'image/svg+xml', '/icon.png': 'image/png',
   '/manifest.webmanifest': 'application/manifest+json'
 };
-for (const code of ['search', 'app', 'client', 'compose', 'accounts', 'ondevice', 'settings'])
+for (const code of ['search', 'inbox-policy', 'refine', 'app', 'reading', 'seasons', 'reader', 'client', 'compose-files', 'compose', 'accounts', 'ondevice', 'settings'])
   fileTypes['/' + code + '.js'] = 'text/javascript';
-for (const style of ['style', 'terminal', 'paper', 'accounts', 'settings'])
+for (const style of ['style', 'terminal', 'paper', 'accounts', 'settings', 'compose', 'filters', 'seasons', 'reader'])
   fileTypes['/' + style + '.css'] = 'text/css';
 const assistants = new Set(['preferences', 'settings', 'suggest', 'brief', 'history']);
-const clientActions = new Set(['message', 'drafts', 'save', 'review', 'submit']);
+const clientActions = new Set(['message', 'drafts', 'draftFile', 'save', 'review', 'submit']);
 
-function handler({permitted, read, choices, origin, mail, assistant, filters, management, device = ip => ip}) {
+function handler({permitted, read, choices, origin, mail, assistant, filters, delivery, display, management, device = ip => ip}) {
   const authority = new URL(origin).host;
   return async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
@@ -21,7 +21,7 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, ma
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self'; connect-src 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob: https:; connect-src 'self'");
     const end = (code, body = '', type = 'application/json') => {
       res.writeHead(code, {'Content-Type': type}); res.end(body);
     };
@@ -31,8 +31,8 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, ma
       if (!snapshot) throw Error('setup');
       const age = Date.now() / 1000 - snapshot.at;
       if (!(age >= -60 && age < 86400)) throw Error('expired');
-      const version = [snapshot.at, snapshot.generation || 0, snapshot.sequence || 0, choices.version(), filters?.version() || 0].join('-');
-      return {...snapshot, version};
+      const version = [snapshot.at, snapshot.generation || 0, snapshot.sequence || 0, choices.version(), filters?.version() || 0, delivery?.version() || 0, display?.version() || 0].join('-');
+      return {snapshot, version};
     };
     try {
       const ip = req.socket.remoteAddress;
@@ -59,27 +59,30 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, ma
         return end(200, fs.readFileSync(path.join(__dirname, 'public', file)), fileTypes[req.url]);
       }
       if (req.method === 'GET' && req.url === '/api/status') {
-        const {items, accounts, at, version} = current();
+        const {snapshot:{items, accounts, at}, version} = current();
         return json({accounts: accounts.length, total: items.length, at, version});
       }
       if (req.headers['x-inbox'] !== '1') return end(403);
       if (req.method === 'GET' && req.url === '/api/inbox') {
-        const snapshot = current(), ids = new Set(snapshot.items.map(m => m.id));
+        const {snapshot, version} = current(), ids = new Set(snapshot.items.map(m => m.id));
         // Project only client-visible fields. Omit routing hints and server state.
-        const {at, indexTime, accounts, version, senders} = snapshot;
+        const {at, indexTime, accounts, senders, richSenders} = snapshot;
         const items = (filters ? filters.annotate(snapshot) : snapshot).items;
-        return json({items, at, indexTime, accounts, version, senders,
-          capabilities: mail?.capabilities, choices: choices.list(ids)});
+        return json({items, at, indexTime, accounts, version, senders, richSenders,
+          display: display?.read(), marks:display?.marks(ids),
+          delivery: delivery?.read(), capabilities: mail?.capabilities, choices: choices.list(ids)});
       }
       if (req.method !== 'POST' || !req.url.startsWith('/api/')) return end(404);
       const action = req.url.slice(5);
       const agent = assistant && assistants.has(action);
       const client = mail && clientActions.has(action);
-      const filter = filters && ['category', 'prediction'].includes(action);
-      if (!agent && !client && !filter && !operations.has(action) && !['choice', 'undo'].includes(action))
+      const view = display && ['display','mark'].includes(action);
+      const placement = delivery && action === 'delivery';
+      const filter = filters && ['category', 'prediction', 'replyState'].includes(action);
+      if (!agent && !client && !filter && !view && !placement && !operations.has(action) && !['choice', 'undo'].includes(action))
         return end(404);
       if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return end(403);
-      const limit = action === 'save' ? 1100000 : action === 'googleClient' ? 32768 : operations.has(action) ? 4096 : 1024;
+      const limit = action === 'save' ? 12400000 : action === 'googleClient' ? 32768 : operations.has(action) ? 4096 : 1024;
       let data = '';
       req.setEncoding?.('utf8');
       for await (const chunk of req) { data += chunk; if (data.length > limit) return end(413); }
@@ -90,8 +93,24 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, ma
         const result = await management.dispatch(action, payload, peer);
         return json(result.value ?? {}, result.status);
       }
-      const snapshot = current();
+      const {snapshot} = current();
       if (Date.now() / 1000 - snapshot.at > 3600) return end(503);
+      if (view) {
+        if (action === 'display' && payload && !Array.isArray(payload) &&
+            typeof payload === 'object' && !Object.keys(payload).length) return json(display.read());
+        const now = Math.floor(Date.now()/1000);
+        const result = action === 'display' ? display.change(payload, now) :
+          display.mark(payload, new Set(snapshot.items.map(m=>m.id)), now);
+        return json(result.value ?? {}, result.status);
+      }
+      if (placement) {
+        if (payload && !Array.isArray(payload) && typeof payload === 'object' && !Object.keys(payload).length) {
+          return json(delivery.read());
+        }
+        const result = delivery.change(payload, Math.floor(Date.now() / 1000));
+        return json(result.value ?? {}, result.status);
+      }
+      if (filter && action === 'replyState') return json({}, filters.replyState(payload, snapshot));
       if (filter) return json({}, filters.change(payload, snapshot, action === 'prediction'));
       const now = Math.floor(Date.now() / 1000);
       if (client || agent) {

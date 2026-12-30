@@ -85,6 +85,32 @@ test('TEST exact approved payload and positive receipt', async t => {
   assert.equal(await action, true);
 });
 
+test('TEST file and reply submission freezes the reviewed envelope, rejects stale and unreviewed fields', async t => {
+  const {connector, writes, start, child, respond} = fixture(t);
+  await start();
+  const file = {name:'TEST.bin', type:'application/octet-stream', base64:'AAE='};
+  const prepared = {...message, attachments:[file], replyId:item.id};
+  for (const edit of [{replyId:'<TEST@example.test>'}, {replyId:'d'.repeat(32)}, {threadId:'TEST'},
+    {headers:{}}, {attachments:[{id:'stale'}]}, {attachments:[{...file, digest:'TEST'}]},
+    {attachments:Array(6).fill(file)}, {attachments:null}]) {
+    await assert.rejects(connector.send({...prepared, ...edit}, account.id));
+  }
+  assert.equal(writes.length, 1);
+  const copy = structuredClone(prepared);
+  const submitted = connector.send(copy, account.id);
+  copy.attachments[0].base64 = 'AgM=';
+  await tick();
+  assert.deepEqual(writes.at(-1).message, prepared);
+  child.stdout.write('{"ok":false,"error":"TEST-private"}\n');
+  await assert.rejects(submitted, {message:'Mail connection unavailable'});
+  const refresh = connector.sync();
+  await tick();
+  respond({...snapshot, items:[{...item, account:second.id}]});
+  await refresh;
+  await assert.rejects(connector.send(prepared, account.id));
+  assert.equal(writes.filter(w => w.action === 'send').length, 1);
+});
+
 test('TEST provider error stays private and an uncertain send is never repeated', async t => {
   const {connector, writes, start, child} = fixture(t);
   await start();
@@ -158,6 +184,15 @@ serve(Bridge([Account('Google', ADDRESS, provider(ADDRESS), True),
   assert.equal(attachment.base64, 'YWJj');
   await assert.rejects(connector.send({...message, from: second.address}));
   assert.equal(await connector.send(message), true);
+  const parent = data.items[0], accountId = data.accounts[0].id;
+  const draft = {...message, subject:'Re: ' + parent.subject, replyId:parent.id};
+  const file = {name:'TEST.txt', type:'text/plain', base64:'VEVTVA=='};
+  await assert.rejects(connector.send({...draft, attachments:[{...file, base64:'!'}]}, accountId));
+  await assert.rejects(connector.send({...draft, subject:'TEST wrong'}, accountId));
+  assert.equal(await connector.send({...draft, attachments:[file]}, accountId), true);
+  const maximum = {...file, base64:Buffer.alloc(8 * 1024 * 1024, 84).toString('base64')};
+  await assert.rejects(connector.send({...message, attachments:[maximum, {...file, name:'extra'}]}, accountId));
+  assert.equal(await connector.send({...message, attachments:[maximum]}, accountId), true);
 });
 
 test('TEST managed setup, pinned callback and disconnect through isolated JSON pipes', async t => {

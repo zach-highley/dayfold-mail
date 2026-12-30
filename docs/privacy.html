@@ -34,13 +34,20 @@
       </section>
       <section>
         <h2>Connecting accounts</h2>
-        <p>Your Dayfold server contacts Google, iCloud or your chosen IMAP provider to sync inbox details. It retrieves message text and attachments when you open them. Your flags, reminders and Done choices in Dayfold leave the original mailbox unchanged.</p>
-        <p>Google sign-in uses your browser and requests read access. You can enable sending separately for each account. When you confirm a message, your server sends the recipients and content to Gmail or the configured SMTP server.</p>
+        <p>Your Dayfold server contacts Google, iCloud or your chosen IMAP provider to sync inbox details. It retrieves message text and attachments when you open them. Your flags, read status, category choices, reminders and Archive choices in Dayfold leave the original mailbox unchanged.</p>
+        <p>Google sign-in uses your browser and requests read access. You can enable sending separately for each account. When you confirm a message, your server sends the recipients, content and any attached files to Gmail or the configured SMTP server.</p>
         <p>Accounts added in Settings use the server computer’s credential vault to save Google refresh tokens or mail passwords. The temporary terminal setup keeps those credentials in memory until the process exits. A Google client configuration you import in Settings stays in the server’s private state folder.</p>
       </section>
       <section>
+        <h2>Pictures and links</h2>
+        <p>Dayfold displays embedded pictures using your message data. It waits for you to choose <strong>Load Pictures</strong> before requesting pictures from outside sites. Those sites can learn your IP address, when you opened the message and any identifier in the picture URL. Browser cookie and redirect settings can apply. The Apple clients limit picture requests and do not send cookies.</p>
+        <p>Dayfold shows a link’s destination before you open it. A site you visit or an app you open has its own privacy policy.</p>
+      </section>
+      <section>
         <h2>Stored mail and settings</h2>
-        <p>The server saves account addresses, sender names, subjects, previews, drafts, send records, filters, choices and settings under <code>~/.local/state/dayfold-mail</code>. The optional command-line report shows counts and freshness. Sharing it can reveal how active your inbox is.</p>
+        <p>The server saves account addresses, sender names, subjects, previews, drafts and their files, send records, filters, choices and settings under <code>~/.local/state/dayfold-mail</code>. The optional command-line report shows counts and freshness. Sharing it can reveal how active your inbox is.</p>
+        <p>Saving a file with a draft stores a private copy on your server until you remove it from that draft or the provider accepts the submission. If the result is uncertain the server keeps the file with the draft. Draft text, file details and the submission record can remain after sending. Your server operator controls long-term retention and backups.</p>
+        <p>Seasonal artwork and automatic read status are on by default in Dayfold. You can switch them off in Settings. Both choices sync through your server and never change the original mailbox.</p>
         <p>The browser remembers your appearance preference. The Apple apps use a temporary web session and remember your server address. Downloads use temporary storage. Exported files remain where you save them.</p>
       </section>
       <section id="ai">
@@ -58,6 +65,7 @@
   </main>
   <footer class="wrap">
     <a class="brand" href="./"><img src="icon.svg" width="26" height="26" alt="">Dayfold</a>
+    <a href="support.html">Support</a>
     <a href="./">Back to Dayfold <span aria-hidden="true">←</span></a>
   </footer>
 </body>

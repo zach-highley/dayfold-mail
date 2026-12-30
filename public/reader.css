@@ -1,0 +1,35 @@
+/* Reflow mail in the reader's type and color scheme. Never use sender CSS. */
+.mail-story{max-width:100%;white-space:normal;line-height:1.57;min-width:0}
+.mail-story :is(p,h3,h4,h5,blockquote,pre){font:inherit;color:inherit;white-space:pre-wrap;
+ margin:0 0 .86em;overflow-wrap:anywhere;max-width:100%}
+.mail-story :is(h3,h4,h5){line-height:1.24;font-weight:650;letter-spacing:-.02em;margin:.85em 0 .45em;padding:0;border:0}
+.mail-story h3{font-size:1.47em}
+.mail-story h4{font-size:1.21em}
+.mail-story h5{font-size:1.06em}
+.mail-story :is(h3,h4,h5):first-child{margin-top:0}
+.mail-story hr{border:0;border-top:1px solid var(--edge);margin:1.35em 0}
+.mail-story pre{font: .9em/1.46 ui-monospace,monospace;background:var(--soft);border-radius:10px;padding:14px}
+.mail-story blockquote{border-inline-start:3px solid var(--blue);padding-inline-start:14px;color:var(--sub)}
+.mail-story .mail-bullet{display:list-item;list-style-type:disc;margin-left:1.35em;margin-bottom:.32em}
+.mail-story :is(button,a){max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.mail-story .mail-action,#dialog #openAddress{display:inline-flex;justify-content:center;align-items:center;
+ min-height:42px;background:var(--blue);color:var(--bg);font-weight:600;letter-spacing:-.015em;
+ padding:11px 21px;border-radius:12px;margin:.2em 0;line-height:1.36;text-decoration:none;text-align:center}
+#dialog #openAddress{width:100%;margin-bottom:6px}
+.mail-story .mail-action:focus-visible,#dialog #openAddress:focus-visible{outline-color:var(--bg);outline-offset:-4px}
+.mail-story .mail-action:hover,#dialog #openAddress:hover{filter:brightness(.9)}
+.mail-story :is(a,button):has(>.picture-slot){display:inline-block;vertical-align:middle}
+.picture-slot{display:inline-block;max-width:100%;font-size:.94em;color:var(--sub);vertical-align:middle}
+.picture-slot:empty,.picture-slot[hidden],.mail-story p:has(>.picture-slot[hidden]:only-child){display:none}
+.message-url .picture-slot:not(.loaded){text-decoration:underline;color:var(--blue)}
+.mail-picture{display:block;max-width:100%;height:auto;max-height:80vh;object-fit:contain;border-radius:6px}
+.mail-story .picture-consent{background:color-mix(in srgb,var(--blue) 6%,var(--bg));color:var(--sub);
+ margin:0 0 22px;display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;
+ padding:10px 14px;font-size:.82rem;line-height:1.4;border-radius:11px}
+.picture-consent span{flex:1 1 194px}
+.picture-consent button{font-size:.87rem;color:var(--blue);font-weight:600;margin:0 -6px;padding:5px 6px}
+.mail-view-switch{color:var(--blue);font-size:.83rem;min-height:28px;padding:4px 7px;margin-left:auto}
+@media(max-width:740px){
+ .picture-consent button,.mail-view-switch{min-height:38px}
+ .mail-story .mail-action{min-height:45px}
+}

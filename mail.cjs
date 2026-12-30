@@ -1,6 +1,7 @@
 'use strict';
 const {DatabaseSync}=require('node:sqlite');
-const {randomUUID,createHash}=require('node:crypto');
+const {randomUUID}=require('node:crypto');
+const {draftFiles}=require('./draft-files.cjs');
 
 const bad={status:400};
 const conflict={status:409};
@@ -35,6 +36,7 @@ function mail(file,transport){
  CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,rev INTEGER,updated INTEGER,body TEXT,state TEXT);
  CREATE TABLE IF NOT EXISTS attempts(id TEXT PRIMARY KEY,digest TEXT,at INTEGER,state TEXT);`);
  const pending=new Map();
+ const files=draftFiles(db);
  const draft=db.prepare('SELECT * FROM drafts WHERE id=?');
  const save=db.prepare(`INSERT INTO drafts VALUES(?,?,?,?,'draft') ON CONFLICT(id) DO UPDATE SET
  rev=excluded.rev,updated=excluded.updated,body=excluded.body`);
@@ -71,6 +73,7 @@ function mail(file,transport){
       const result=await transport.read(account,item,part);
       if(part)return ok({base64:result.base64,name:result.name});
       const body={text:result.text,replyTo:result.replyTo,attachments:result.attachments||[]};
+      if(Array.isArray(result.blocks)&&result.blocks.length&&result.blocks.length<=2048)body.blocks=result.blocks;
       const complete=[result.to,result.cc].every(list=>Array.isArray(list)&&list.every(validAddress));
       if(complete&&result.to.length+result.cc.length<=49){
         body.to=result.to;
@@ -80,14 +83,25 @@ function mail(file,transport){
     }finally{reads--}
   }
   if(action==='drafts')return ok(list.all().map(r=>({...JSON.parse(r.body),id:r.id,rev:r.rev,state:r.state})).filter(d=>snapshot.accounts.some(a=>a.address===d.from)));
+  if(action==='draftFile'){
+    if(!uuid(id)||!Number.isSafeInteger(rev)||!uuid(input.file))return bad;
+    const r=draft.get(id);
+    if(!r||r.rev!==rev||r.state!=='draft')return conflict;
+    const stored=JSON.parse(r.body);
+    if(!snapshot.accounts.some(a=>a.address===stored.from))return {status:404};
+    const file=files.file(id,stored,input.file);
+    return file?ok(file):{status:404};
+  }
   if(action==='save'){
     const body=normalize(input,snapshot.accounts,false);
     if(!body||!uuid(id)||!Number.isSafeInteger(rev)||rev<0)return bad;
     return transaction(()=>{
       const prior=draft.get(id);
       if((prior?.rev??0)!==rev||(prior&&prior.state!=='draft'))return conflict;
+      const result=files.prepare(input,prior?JSON.parse(prior.body):{},body,snapshot);
+      if(!result)return bad;
       save.run(id,rev+1,now,JSON.stringify(body));
-      return ok({id,rev:rev+1});
+      return ok({id,rev:rev+1,...result});
     });
   }
   if(!transport.send)return {status:403};
@@ -97,12 +111,15 @@ function mail(file,transport){
     if(!uuid(id)||!Number.isInteger(rev)||pending.size>=64)return bad;
     const r=draft.get(id);
     if(!r||r.rev!==rev||r.state!=='draft')return conflict;
-    const body=normalize(JSON.parse(r.body),snapshot.accounts,true);
+    const stored=JSON.parse(r.body);
+    const body=normalize(stored,snapshot.accounts,true);
     if(!body)return bad;
+    const proof=files.inspect(id,stored,body,snapshot);
+    if(!proof)return conflict;
     const token=randomUUID();
     const sender=snapshot.accounts.find(a=>a.address===body.from).id;
     if(snapshot.senders&&!snapshot.senders.includes(sender))return {status:403};
-    pending.set(token,{peer,id,rev,sender,route:snapshot.generation,body,expires:now+180});
+    pending.set(token,{peer,id,rev,sender,route:snapshot.generation,...proof,expires:now+180});
     return ok({token,body:structuredClone(body)});
   }
   if(action!=='submit'||input.confirm!=='send-once')return bad;
@@ -111,18 +128,24 @@ function mail(file,transport){
   pending.delete(input.token);
   if(entry.route!==snapshot.generation||!normalize(entry.body,snapshot.accounts,true)||!snapshot.accounts.some(a=>a.id===entry.sender&&a.address===entry.body.from)||
     (snapshot.senders&&!snapshot.senders.includes(entry.sender)))return conflict;
-  const digest=createHash('sha256').update(JSON.stringify(entry.body)).digest('hex');
   const reserved=transaction(()=>{
-    if(recent.get(digest,now-600)||!claim.run(entry.id,entry.rev).changes)return false;
-    submitted.run(entry.id,digest,now);
-    return true;
+    const r=draft.get(entry.id);
+    if(!r||r.state!=='draft'||r.rev!==entry.rev)return;
+    const wire=files.wire(entry,snapshot);
+    if(!wire||recent.get(wire.digest,now-600)||!claim.run(entry.id,entry.rev).changes)return;
+    submitted.run(entry.id,wire.digest,now);
+    return wire.message;
   });
   if(!reserved)return conflict;
   let state='unconfirmed';
   sends++;
-  try{if(await transport.send(entry.body,entry.sender)===true)state='accepted'}catch{}
+  try{if(await transport.send(reserved,entry.sender)===true)state='accepted'}catch{}
   finally{sends--}
-  transaction(()=>{finish.run(state,entry.id);done.run(state,state,entry.id)});
+  transaction(()=>{
+    finish.run(state,entry.id);
+    done.run(state,state,entry.id);
+    if(state==='accepted')files.accepted(entry.id);
+  });
   return ok({state});
  }
  return {dispatch,beginChange,endChange,invalidate:()=>pending.clear(),close:()=>db.close(),capabilities:{read:!!transport.read,send:!!transport.send,drafts:true}};

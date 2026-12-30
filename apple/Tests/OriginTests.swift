@@ -27,6 +27,30 @@ struct OriginTests {
         precondition(!origin.allows(URL(string: "message://test")))
         precondition(origin.allowsBlob(URL(string: "blob:https://mail.example.test/abc")))
         precondition(!origin.allowsBlob(URL(string: "blob:https://outside.example.test/abc")))
+        for location in ["https://mail.example.test", "https://mail.example.test/",
+                         "https://mail.example.test:443/#connections"] {
+            precondition(origin.allowsDocument(URL(string: location)))
+        }
+        for location in ["https://mail.example.test//", "https://mail.example.test/api/message",
+                         "https://mail.example.test/?setup", "https://mail.example.test/%2F",
+                         "https://mail.example.test/%2e", "https://mail.example.test:444/",
+                         "file:///tmp/TEST", "blob:https://mail.example.test/file", "about:srcdoc"] {
+            precondition(!origin.allowsDocument(URL(string: location)))
+        }
+        let custom = ServerOrigin("https://mail.example.test:8443")!
+        func permitted(_ main: Bool = true, _ scheme: String = "https", _ host: String = "mail.example.test",
+                       _ port: Int = 8443, request: String = "/", page: String = "/") -> Bool {
+            custom.allowsMainFrame(main, request: URL(string: custom.authority + request),
+                                  page: URL(string: custom.authority + page), scheme: scheme, host: host, port: port)
+        }
+        precondition(permitted() && permitted(page: "/#connections"))
+        precondition(!permitted(false) && !permitted(true, "http") && !permitted(true, "https", "outside.test"))
+        precondition(!permitted(true, "https", "mail.example.test", 0))
+        precondition(!permitted(request: "/api/inbox") && !permitted(page: "/index.html"))
+        precondition(origin.allowsMainFrame(true, request: origin.url, page: origin.url,
+                                            scheme: "https", host: "mail.example.test", port: 0))
+        precondition(!origin.allowsMainFrame(true, request: nil, page: origin.url,
+                                             scheme: "https", host: "mail.example.test", port: 443))
         let json = try JSONSerialization.jsonObject(with: Data(origin.contentRules.utf8))
         precondition((json as? [Any])?.count == 3)
         print("TEST origin validation, navigation and download boundaries passed")

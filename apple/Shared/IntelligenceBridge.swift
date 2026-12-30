@@ -47,11 +47,9 @@ final class IntelligenceBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func trusted(_ message: WKScriptMessage) -> Bool {
-        let frame = message.frameInfo, source = frame.securityOrigin, expected = origin.url
-        let port = expected.scheme == "https" ? 443 : 80
-        return frame.isMainFrame && origin.allows(frame.request.url) && origin.allows(message.webView?.url)
-            && source.protocol == expected.scheme && source.host == expected.host
-            && (source.port == 0 ? port : source.port) == (expected.port ?? port)
+        let frame = message.frameInfo, source = frame.securityOrigin
+        return origin.allowsMainFrame(frame.isMainFrame, request: frame.request.url, page: message.webView?.url,
+                                      scheme: source.protocol, host: source.host, port: source.port)
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,

@@ -12,6 +12,8 @@ async function start(link, root, port = 8811, {managed = false} = {}) {
   const file = workspace(root);
   const choices = store(file('choices.sqlite'));
   const filters = categories(file('categories.sqlite'));
+  const delivery = require('./delivery.cjs').delivery(file('delivery.sqlite'));
+  const display = require('./preferences.cjs').preferences(file('preferences.sqlite'));
   const client = mail(file('mail.sqlite'), link);
   const agent = assistant(file('settings.sqlite'), choices, null);
   let current, timer, server, manager, closed = false, generation = 0;
@@ -22,15 +24,15 @@ async function start(link, root, port = 8811, {managed = false} = {}) {
     server?.close();
     server?.closeAllConnections();
     manager?.close();
-    link.close(); agent.close(); client.close(); choices.close(); filters.close();
+    link.close(); agent.close(); client.close(); choices.close(); filters.close(); delivery.close(); display.close();
   }
   function publish(snapshot) {
     if (closed) return;
     if (!managed && current && current.accounts.map(a => a.id).sort().join() !==
         snapshot.accounts.map(a => a.id).sort().join()) throw Error('Account set changed');
     persist(file('inbox.json'), snapshot || {at: 0, indexTime: 0, accounts: [], items: []});
-    current = snapshot && {...snapshot, generation};
-    if (current) agent.tick(filters.annotate(current), Math.floor(Date.now() / 1000));
+    current = snapshot && {...snapshot, generation, richSenders: snapshot.senders};
+    if (current) agent.tick({...filters.annotate(current), delivery:delivery.read(), marks:display.marks(new Set(current.items.map(r=>r.id)))}, Math.floor(Date.now() / 1000));
   }
   async function refresh() {
     if (manager) return manager.refresh();
@@ -63,11 +65,11 @@ async function start(link, root, port = 8811, {managed = false} = {}) {
           current = null;
           publish(null);
         },
-        onFailure() { if (current) current = {...current, generation: ++generation, senders: []}; }
+        onFailure() { if (current) current = {...current, generation: ++generation, senders: [], richSenders: []}; }
       });
     }
     serve = handler({permitted: ip => ip === '127.0.0.1', origin, read: () => current,
-      choices, mail: client, assistant: agent, filters, management: manager});
+      choices, mail: client, assistant: agent, filters, delivery, display, management: manager});
     if (manager) void refresh();
     schedule();
     return {origin, close, refresh};

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support · Dayfold</title>
+  <meta name="description" content="Connect Dayfold, recover your inbox view and get help with the open-source mail app.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <link rel="canonical" href="https://zach-highley.github.io/dayfold-mail/support.html">
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body class="privacy">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap">
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="35" height="35">Dayfold</a>
+    <nav aria-label="Main">
+      <a class="more" href="./#features">How it works</a>
+      <a href="./#setup">Setup</a>
+      <a href="https://github.com/zach-highley/dayfold-mail">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main class="wrap" id="main">
+    <div class="title">
+      <h1>Support</h1>
+      <img src="fold.svg" width="560" height="400" alt="">
+    </div>
+    <div class="copy">
+      <p class="lead">Dayfold connects to your own server. The project team cannot see your mailbox, reset a provider password or retrieve a lost draft.</p>
+      <section>
+        <h2>Start with a connection</h2>
+        <p>Run the <a href="https://github.com/zach-highley/dayfold-mail#quick-start">server</a> on a trusted computer. Open Settings → Mail accounts there. For Gmail use the exact callback address shown in setup. For iCloud use an Apple app-specific password. See <a href="https://github.com/zach-highley/dayfold-mail/blob/main/SETUP.md">account setup</a>.</p>
+        <p>On a Mac, iPhone or iPad enter the server address supplied by your server operator. A phone needs a private HTTPS connection. The project website cannot host your inbox.</p>
+      </section>
+      <section>
+        <h2>Find a missing message</h2>
+        <p>Check the last sync at the bottom of the list. Choose All Inboxes, clear Unread only and search for the sender. Check Archive and the message’s filter. In Settings → Inbox &amp; filters, choose Keep in Inbox to restore a filter. A flag protects a message until you archive it.</p>
+        <p>If the sync is stale, reconnect to the private network, confirm that the server is running and check Mail accounts. Dayfold syncs only messages still in the provider Inbox.</p>
+      </section>
+      <section>
+        <h2>Read or send a message</h2>
+        <p>Try Plain text when a layout is incomplete. Load Pictures allows outside requests for the current message. On the Apple apps, unsupported or large images can remain hidden. <a href="privacy.html">Read about privacy</a>.</p>
+        <p>Check that sending is enabled for the selected address. A reviewed message can include five files up to 8 MiB total on supported direct accounts. If submission is unconfirmed, check Sent and Outbox before trying again.</p>
+      </section>
+      <section>
+        <h2>Get help</h2>
+        <p><a href="https://github.com/zach-highley/dayfold-mail/issues/new">Open a support issue on GitHub</a> with your platform, Dayfold version, the steps and what happened. Issues are public. Use fictional examples marked TEST. Leave out real mail, addresses, server names, screenshots of your inbox, passwords, tokens and logs.</p>
+        <p>For a private concern, follow the <a href="https://github.com/zach-highley/dayfold-mail/blob/main/SECURITY.md#reporting-a-concern">security reporting guidance</a>.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="icon.svg" width="26" height="26" alt="">Dayfold</a>
+    <a href="privacy.html">Privacy</a>
+  </footer>
+</body>
+</html>

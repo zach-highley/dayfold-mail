@@ -12,8 +12,14 @@ The Apple apps can connect to a separately administered Dayfold deployment. A re
 
 - **Temporary sign-ins** keep authorization in process memory. Closing a tab leaves the server running. Stop the foreground process with Control+C.
 - **Saved sign-ins** keep refresh tokens or mail passwords in the server's OS credential vault. Account setup can import a dedicated Google client configuration. It is stored on disk at `~/.local/state/dayfold-mail/direct/google-client.json` with owner-only permissions. Protect the original download, the client secret, the OS login and all backups. Dayfold never overwrites an existing client from the setup panel.
-- **Local files** under `~/.local/state/dayfold-mail` include addresses, message metadata, previews, saved drafts, choice history, sync state and submission records. Keep the directory private in either mode. Disconnecting a provider leaves local data and backups. Downloaded attachments remain where you export them. Treat message text, links and files as untrusted.
+- **Local files** under `~/.local/state/dayfold-mail` include addresses, message metadata, previews, saved drafts and files, choice history, sync state and submission records. Keep the directory private in either mode. Disconnecting a provider leaves local data and backups. Downloaded attachments remain where you export them. Treat message text, links and files as untrusted.
 - **Reports** from `node brief.cjs` omit message text and addresses. Activity counts and times can still be sensitive. Give agents the narrowest report necessary. Keep credentials, live data and the state folder out of repositories and support requests.
+
+## Reading untrusted messages
+
+A bounded parser converts supported markup to text runs, buttons and picture references. The client creates its own document elements. It ignores sender styles, active content and arbitrary HTML. Support for formatted messages is intentionally incomplete. Unrecognized or excessive markup can fall back to plain text.
+
+Inline pictures can load from the authorized server. Opening a message alone does not request sender-hosted pictures. Choosing **Load Pictures** lets the client request images over HTTPS for that message. This can disclose your IP address, request time and identifiers the sender included in the URL. The browser uses its network and cookie settings and can follow redirects. Native clients use stricter request and image limits. Do not request pictures from untrusted senders. Opening an external link starts a separate browser or app session subject to its own policies.
 
 ## Mail and AI
 

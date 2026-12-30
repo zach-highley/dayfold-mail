@@ -4,6 +4,10 @@ const {DatabaseSync}=require('node:sqlite');
 function validRequest(change,valid,now,undo) {
   if(!change||typeof change!=='object'||Array.isArray(change))return false;
   const fields=undo?['id','rev']:['id','rev','star','later','done'];
+  if(!undo&&Object.hasOwn(change,'keep')){
+    if(typeof change.keep!=='boolean')return false;
+    fields.push('keep');
+  }
   if(Object.keys(change).length!==fields.length||!fields.every(k=>Object.hasOwn(change,k)))return false;
   const {id,rev,star,later,done}=change;
   if(typeof id!=='string'||!/^[0-9a-f]{32}$/.test(id)||!valid.has(id)||
@@ -28,6 +32,9 @@ function store(file) {
       prior_star INTEGER NOT NULL, prior_later INTEGER NOT NULL, prior_done INTEGER NOT NULL,
       PRIMARY KEY(id,rev)
     ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS choice_retention(
+      id TEXT NOT NULL, rev INTEGER NOT NULL, keep INTEGER NOT NULL CHECK(keep IN (0,1)), PRIMARY KEY(id,rev)
+    ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS choice_cleanup(
       id TEXT PRIMARY KEY, rev INTEGER NOT NULL
     ) WITHOUT ROWID;
@@ -36,7 +43,9 @@ function store(file) {
     CREATE TRIGGER IF NOT EXISTS choice_history_keep_values BEFORE UPDATE ON choice_history
       BEGIN SELECT RAISE(ABORT,'choice history is append-only'); END;
   `);
-  const all=db.prepare('SELECT id,star,later,done,rev FROM choices');
+  const all=db.prepare('SELECT id,star,later,done,rev,keep FROM choices LEFT JOIN choice_retention USING(id,rev)');
+  const retention=db.prepare('SELECT keep FROM choice_retention WHERE id=? AND rev=?');
+  const retain=db.prepare('INSERT INTO choice_retention(id,rev,keep) VALUES(?,?,?)');
   const version=db.prepare('SELECT coalesce(sum(rev),0) AS n FROM choices');
   const get=db.prepare('SELECT star,later,done,rev FROM choices WHERE id=?');
   const previous=db.prepare(`SELECT prior_star AS star, prior_later AS later, prior_done AS done
@@ -67,6 +76,11 @@ function store(file) {
       // Save the prior choice under the revision that replaced it, including legacy rows.
       append.run(id,rev+1,now,before.star,before.later,before.done);
       if(cleanup)mark.run(id,rev+1);
+      // For older clients, a manual return to Inbox remains visible. New
+      // clients distinguish Undo from an explicit decision to keep a row.
+      const retained=retention.get(id,undo?rev-1:rev);
+      if(!undo&&next.keep!==undefined)retain.run(id,rev+1,+next.keep);
+      else if(retained)retain.run(id,rev+1,retained.keep);
       save.run(id,+next.star,next.later,+next.done,rev+1);
       db.exec('COMMIT');
       return 200;
@@ -76,7 +90,7 @@ function store(file) {
     }
   }
   return {
-    list:valid=>all.all().filter(c=>valid.has(c.id)),
+    list:valid=>all.all().filter(c=>valid.has(c.id)).map(({keep,...c})=>keep==null?c:{...c,keep:!!keep}),
     version:()=>version.get().n,
     set:(change,valid,now,options)=>write(change,valid,now,false,options?.cleanup===true),
     cleanupHistory:valid=>automated.all().filter(c=>valid.has(c.id)),

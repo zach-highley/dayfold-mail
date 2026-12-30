@@ -213,3 +213,18 @@ test('TEST a device-only host refuses all server model use, even a prior opt-in'
   assert.equal((await run('suggest',{id:makeId(1)})).status,403);
   assert.equal(request.mock.callCount(),0);
 });
+
+test('TEST previous read flags and delivery exceptions cannot silently enable cleanup',async t=>{
+ const promo={category:'updates',subfilter:'offers',categorySource:'rules'};
+ const f=fixture(t,[row(1,promo),row(2,{...promo,subfilter:'newsletters'}),
+  row(3,{...promo,categorySource:'ai'}),row(4,{...promo,needsReply:true})]);
+ await f.set(false,true);
+ f.snapshot.marks=[{id:makeId(2),rev:1,state:'unread'}];
+ f.snapshot.delivery={revision:1,filterOnly:['updates','!updates.offers']};
+ assert.equal(f.tick(),0);
+ f.snapshot.delivery={revision:2,filterOnly:['unknown']};
+ assert.equal(f.tick(),0);
+ f.snapshot.delivery={revision:3,filterOnly:['updates']};
+ assert.equal(f.tick(),1);
+ assert.deepEqual((await f.run('history')).value,[{id:makeId(1),rev:1,at:now}]);
+});

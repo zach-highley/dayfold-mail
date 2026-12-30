@@ -129,3 +129,5 @@ code { font-size:.92em; color:var(--ink) }
 @media(forced-colors:active) {
   input:checked + span,.button { outline:2px solid currentColor; outline-offset:-2px }
 }
+
+footer.wrap { flex-wrap:wrap }

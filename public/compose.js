@@ -2,8 +2,8 @@
 async function api(action,value={},background=false){
  const body=JSON.stringify(value);
  const options={method:'POST',headers:{'X-Inbox':'1','Content-Type':'application/json'},body};
- if(action==='save'){
-   options.signal=AbortSignal.timeout(20000);
+ if(['save','draftFile','review'].includes(action)){
+   options.signal=AbortSignal.timeout(30000);
    if(background&&new Blob([body]).size<=60000)options.keepalive=true;
  }
  const res=await fetch('/api/'+action,options);
@@ -11,52 +11,133 @@ async function api(action,value={},background=false){
  return res.json();
 }
 const composeFields=['from','to','cc','bcc','subject','text'];
-function compose(initial={}){
- if(!data||!data.capabilities?.drafts)return notice('Drafts unavailable. Check sync.');
- const senders=data.accounts.filter(a=>!data.senders||data.senders.includes(a.id));
- const d=modal('New message',
-  '<label>From<select id="from">'+data.accounts.map(a=>'<option>'+esc(a.address)+'</option>').join('')+'</select></label>'+
-  ['to','cc','bcc','subject'].map(k=>'<label>'+({to:'To',cc:'Cc',bcc:'Bcc',subject:'Subject'})[k]+'<input id="'+k+'" autocomplete="off" autocorrect="off" autocapitalize="off"></label>').join('')+
-  '<textarea id="text" placeholder="Write a message…" aria-label="Message"></textarea>'+
-  '<div id="composeStatus" role="status"></div><div class="buttons"><button id="save">Save draft</button><button class="primary" id="review">Review send</button></div>');
+const composeLabels={from:'From',to:'To',cc:'Cc',bcc:'Bcc',subject:'Subject'};
+const receiptMatches=(receipt,draft)=>{
+ const body=receipt?.body;
+ return typeof receipt?.token==='string'&&receipt.token&&body&&
+  composeFields.every(k=>JSON.stringify(body[k])===JSON.stringify(draft[k]))&&
+  (body.replyId||'')===(draft.replyId||'')&&composeFiles.matches(draft.attachments,body.attachments??[]);
+};
+function composeSheet(title,action,markup){
+ const d=modal(title,'<header class="compose-bar"><h2 id="composeTitle">'+title+'</h2>'+action+'</header>'+markup);
  d.className='composer';
+ const dismiss=$('dismiss'),bar=d.querySelector('.compose-bar');
+ bar.prepend(dismiss);
+ // The application reuses one dialog. Release this editor's file references
+ // when it closes, without clearing a newer editor opened in the meantime.
+ function retire(){
+   if(d.open&&bar.isConnected)return;
+   d.removeEventListener('close',retire);
+   if(bar.isConnected){d.replaceChildren();d.oncancel=null;d.onclick=null}
+ }
+ d.addEventListener('close',retire);
+ dismiss.textContent='Close';
+ return d;
+}
+function compose(initial={},local){
+ if(!data?.capabilities?.drafts)return notice('Drafts unavailable. Check sync.');
+ if(!composeFiles.metadata(initial.attachments??[]))return notice('Couldn’t verify draft files. Reopen the latest draft.');
+ const thread=/^[a-f0-9]{32}$/.test(initial.replyId)?initial.replyId:'';
+ const field=(key,extra='')=>'<div class="compose-field"><label for="'+key+'">'+composeLabels[key]+'</label>'+
+  '<input id="'+key+'" '+(key==='subject'?'':'inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false"')+
+  ' autocomplete="off">'+extra+'</div>';
+ const d=composeSheet(thread?'Reply':initial.id?'Edit draft':'New message',
+  '<button id="review" class="primary" aria-label="Review before sending">Review</button>',
+  '<section class="compose-scroll"><div class="compose-fields">'+
+  '<div class="compose-field"><label for="from">From</label><select id="from">'+
+    data.accounts.map(a=>'<option>'+esc(a.address)+'</option>').join('')+'</select></div>'+
+  field('to','<button id="showCopies" aria-controls="copies" aria-expanded="false">Cc, Bcc</button>')+
+  '<div id="copies" hidden>'+field('cc')+field('bcc')+'</div>'+field('subject')+'</div>'+
+  '<div id="threadInfo" role="status"></div><button id="detachReply" hidden>Use a new message</button>'+
+  '<div id="attachedFiles"></div><div id="fileStatus" role="status"></div>'+
+  '<textarea id="text" placeholder="Write a message…" aria-label="Message" dir="auto"></textarea></section>'+
+  '<div id="saveProblem" role="alert"></div>'+
+  '<div id="discardChoice" hidden><span>Discard your unsaved changes? Any saved draft stays unchanged.</span>'+
+   '<button id="keepEditing">Keep editing</button><button id="discard" class="negative">Discard changes</button></div>'+
+  '<div class="compose-foot"><button id="attach" aria-label="Attach files" title="Attach up to 5 files · 8 MiB total">'+
+   composeFiles.clip+'<span>Attach</span></button><input type="file" multiple id="filePicker" hidden>'+
+   '<button id="manageSender">Mail accounts</button><span id="composeStatus" role="status"></span>'+
+   '<button id="save" title="Save draft and close">Save draft</button></div>');
  const fields=Object.fromEntries(composeFields.map(k=>[k,$(k)]));
- const status=$('composeStatus'),save=$('save'),review=$('review'),dismiss=$('dismiss');
+ const status=$('composeStatus'),save=$('save'),review=$('review'),dismiss=$('dismiss'),copies=$('showCopies');
+ const problem=$('saveProblem'),discardChoice=$('discardChoice'),manage=$('manageSender'),threadInfo=$('threadInfo');
  for(const [k,el] of Object.entries(fields)){
    el.value=Array.isArray(initial[k])?initial[k].join(', '):initial[k]||
      (k==='from'?data.accounts.find(a=>a.id===view)?.address||data.accounts[0].address:'');
  }
- const read=()=>Object.fromEntries(composeFields.map(k=>[k,['to','cc','bcc'].includes(k)?
-     fields[k].value.split(/[,;]/).map(v=>v.trim()).filter(Boolean):fields[k].value]));
+ function expand(){
+  $('copies').hidden=false;copies.hidden=true;copies.setAttribute('aria-expanded','true');
+ }
+ if(fields.cc.value||fields.bcc.value)expand();
+ copies.onclick=()=>{expand();fields.cc.focus()};
+ const account=()=>data?.accounts.find(a=>a.address===fields.from.value);
+ const rich=()=>!!account()&&data.richSenders?.includes(account().id)===true&&
+   (!data.senders||data.senders.includes(account().id));
+ const target=()=>rich()&&data.items.some(r=>r.id===thread&&r.account===account().id&&r.header&&r.subject&&
+   (fields.subject.value===r.subject||fields.subject.value==='Re: '+r.subject));
+ const detach=$('detachReply');
+ let separate=false;
+ const threaded=()=>thread&&!separate&&fields.subject.value===initial.subject&&fields.from.value===initial.from&&
+   (initial.id||target());
+ const read=()=>{
+   const raw=Object.fromEntries(composeFields.map(k=>[k,['to','cc','bcc'].includes(k)?
+    fields[k].value.split(/[,;]/).map(v=>v.trim()).filter(Boolean):fields[k].value]));
+   if(threaded())raw.replyId=thread;
+   return raw;
+ };
  let id=initial.id||crypto.randomUUID(),rev=initial.rev||0;
- let saved=initial.id?JSON.stringify(read()):null;
- const empty=JSON.stringify({...read(),to:[],cc:[],bcc:[],subject:'',text:''});
- let timer,pending,finishing=false,conflict=false,failed=false,background=false;
- const dirty=()=>JSON.stringify(read())!==(saved??empty);
+ let timer,pending,finishing=false,conflict=false,failed=false,background=false,copyError=false;
+ const files=composeFiles.mount(initial.attachments||[],()=>({id,rev}),changed,update,local);
+ let hadFiles=!!files.count;
+ const stamp=(body,selection)=>JSON.stringify([body,selection.key]);
+ const fingerprint=()=>stamp(read(),files.snapshot());
+ let saved=initial.id?fingerprint():null;
+ const empty=JSON.stringify([{from:fields.from.value,to:[],cc:[],bcc:[],subject:'',text:''},[]]);
+ const dirty=()=>fingerprint()!==(saved??empty);
  const active=()=>status.isConnected&&d.open;
  const listeners=new AbortController();
  const stop=()=>{clearTimeout(timer);listeners.abort()};
+ const unsupported=()=>!!files.count&&!rich();
+ const blocked=()=>unsupported()&&(conflict||initial.from!==fields.from.value||files.items.some(f=>!f.id));
  function update(note=''){
-   const enabled=data?.capabilities?.send&&senders.some(a=>a.address===fields.from.value);
-   review.disabled=finishing||conflict||!enabled;
+   if(!active())return;
+   const sender=account(),allowed=rich(),enabled=sender&&data.capabilities?.send&&(!data.senders||data.senders.includes(sender.id));
+   const busy=finishing||files.busy;
+   files.lock(finishing,allowed);
+   for(const option of fields.from.options){
+    const a=data?.accounts.find(a=>a.address===option.value);
+    option.disabled=!!files.count&&!data?.richSenders?.includes(a?.id);
+   }
+   fields.from.disabled=busy;
+   dismiss.disabled=busy;copies.disabled=finishing;
+   const missing=!!threaded()&&!target();
+   save.disabled=busy||blocked();review.disabled=busy||unsupported()||missing||conflict||!enabled;
+   manage.hidden=!!enabled&&allowed;manage.disabled=busy||conflict||blocked();
+   detach.hidden=!missing;detach.disabled=busy;
    save.textContent=conflict?'Save as new draft':failed?'Retry save':'Save draft';
-   const message=conflict?'Changed on another device. Save your edits as a separate draft.':
-     note||(failed?'Not saved. Check your connection and retry.':pending?'Saving…':
-     dirty()?'Unsaved changes':saved?'Draft saved':'');
-   status.textContent=[message,!enabled?'Sending is off for this account.':''].filter(Boolean).join(' ');
+   status.textContent=note||(pending?'Saving…':dirty()?'Unsaved changes':saved?'Draft saved':'');
+   threadInfo.textContent=missing?'The original thread is unavailable. Keep the draft or switch to a new message.':threaded()?'Reply threading requested.':initial.replyId?'This will be sent as a new message.':'';
+   problem.textContent=copyError?'A saved file is unavailable at this revision. Keep this draft open. Remove the unavailable file only if you want to save without it.':
+    conflict?'Changed on another device. Save your edits as a separate draft.':
+    failed?'Not saved. Check your connection and retry.':
+    unsupported()?'Choose a sender that supports files or remove the attachments.':
+    !enabled?'Sending is off for this account.':!allowed?'To attach files, connect this account directly.':'';
  }
- // Exactly one write at a time. A response acknowledges only the submitted copy.
- // Waiters compare the current form again after the preceding revision commits.
+ // Snapshot the fields and the exact file objects together. A slow receipt can
+ // assign handles to the submitted objects only, never to a newly selected file.
  async function flush(force=false){
    clearTimeout(timer);
    while(pending)await pending;
-   if(conflict||failed)return false;
+   if(conflict||failed||blocked())return false;
    if(!dirty()&&(!force||saved))return true;
-   const body=read();
-   pending=api('save',{...body,id,rev},background).then(result=>{
-     if(result.id!==id||result.rev!==rev+1)throw Error('Invalid save receipt');
-     rev=result.rev;
-     saved=JSON.stringify(body);
+   const body=read(),selection=files.snapshot(),withFiles=!!selection.payload.length||hadFiles;
+   const payload={...body,id,rev};
+   if(withFiles)payload.attachments=selection.payload;
+   pending=api('save',payload,background).then(result=>{
+     if(result.id!==id||result.rev!==rev+1||(result.replyId||'')!==(body.replyId||''))throw Error();
+     selection.acknowledge(withFiles?result.attachments:result.attachments??[]);
+     rev=result.rev;hadFiles=!!selection.payload.length;
+     saved=stamp(body,selection);
    }).catch(e=>{
      conflict=e.message==='409';
      failed=!conflict;
@@ -68,6 +149,8 @@ function compose(initial={}){
  }
  function changed(){
    clearTimeout(timer);
+   discardChoice.hidden=true;
+   if(!files.count)copyError=false;
    if(!conflict){
      failed=false;
      if(pending||dirty())timer=setTimeout(()=>flush(),550);
@@ -76,73 +159,95 @@ function compose(initial={}){
  }
  for(const field of Object.values(fields))field.oninput=changed;
  fields.from.onchange=changed;
+ detach.onclick=()=>{separate=true;changed()};
  function lock(value){
    finishing=value;
-   for(const el of [...Object.values(fields),save,dismiss])el.disabled=value;
+   for(const el of Object.values(fields))el.disabled=value;
    update();
  }
+ function close(){
+   stop();d.close();
+ }
+ $('keepEditing').onclick=()=>{discardChoice.hidden=true;fields.text.focus()};
+ $('discard').onclick=()=>{if(!discardChoice.hidden&&!finishing)close()};
  async function finish(action){
-   if(finishing)return;
-   if(failed&&action==='close'){
-     if(window.confirm('Discard unsaved changes? You can cancel and retry saving instead.')){
-       stop();d.close();
-     }
-     return;
+   if(finishing||files.busy)return;
+   if(action==='close'&&(conflict||failed||blocked())){
+     discardChoice.hidden=false;$('keepEditing').focus();return;
    }
+   if(conflict&&action!=='save')return;
+   discardChoice.hidden=true;lock(true);
    if(conflict){
-     if(action==='close'){
-       if(window.confirm('Discard this unsaved copy? The other device’s draft will stay unchanged.')){
-         stop();d.close();
-       }
-       return;
-     }
-     if(action!=='save')return;
-     id=crypto.randomUUID();rev=0;saved=null;conflict=false;
+     try{await files.copy()}
+     catch{copyError=true;lock(false);return}
+     id=crypto.randomUUID();rev=0;saved=null;conflict=false;copyError=false;hadFiles=false;
    }
-   failed=false;lock(true);
-   if(!await flush(action!=='close')){
-     lock(false);
-     return;
+   failed=false;
+   if(!await flush(action!=='close'&&action!=='accounts')){
+     lock(false);return;
    }
    if(!active())return;
    if(action!=='review'){
-     stop();d.close();
-     if(saved)notice('Draft saved');
+     close();
+     if(action==='accounts')openConnectionsSettings();
+     else if(saved)notice('Draft saved');
      return;
    }
    update('Preparing review…');
    try{
      const receipt=await api('review',{id,rev});
      if(!active())return;
-     stop();reviewSend(receipt,{...read(),id,rev});
+     const draft={...read(),id,rev,attachments:files.items};
+     if(!receiptMatches(receipt,draft))throw Error('receipt');
+     stop();reviewSend(receipt,{...draft,attachments:receipt.body.attachments||[]},files.items);
    }catch(e){
      conflict=e.message==='409';
      lock(false);
      update(e.message==='400'?'Check addresses, subject and message. Enter each address once.':
+       e.message==='receipt'?'Review differs from this draft. Reopen the saved draft.':
        'Draft saved. Review unavailable. Check sync and try again.');
    }
  }
  save.onclick=()=>finish('save');review.onclick=()=>finish('review');
+ manage.onclick=()=>finish('accounts');
  dismiss.onclick=()=>finish('close');
- d.oncancel=e=>{e.preventDefault();finish('close')};
+ d.oncancel=e=>{
+   e.preventDefault();
+   if(!discardChoice.hidden)return $('keepEditing').click();
+   if(!files.cancel())finish('close');
+ };
  const listen=(target,type,fn)=>target.addEventListener(type,fn,{signal:listeners.signal});
+ listen(document,'keydown',e=>{
+   if(!active())return;
+   if(!(e.metaKey||e.ctrlKey)||e.isComposing||e.altKey)return;
+   const button={s:save,Enter:review}[e.key.length===1?e.key.toLowerCase():e.key];
+   if(button){e.preventDefault();if(!e.repeat&&discardChoice.hidden)button.click()}
+ });
  const preserve=()=>{background=true;if(!finishing&&!conflict&&!failed)flush()};
- listen(document,'visibilitychange',()=>{if(document.hidden)preserve();else background=false});
+ listen(document,'visibilitychange',()=>{if(document.hidden)preserve();else{background=false;update()}});
  listen(window,'pagehide',preserve);
  listen(window,'beforeunload',e=>{
-   if(dirty()||pending){preserve();e.preventDefault();e.returnValue=true}
+   if(dirty()||pending||files.busy){preserve();e.preventDefault();e.returnValue=true}
  });
- // The shared dialog can be replaced by another view before its close event fires.
  listen(d,'close',()=>{if(!active()){preserve();stop()}});
  update();
  $(initial.to?.length?'text':'to').focus();
 }
-function reviewSend(receipt,draft){
+function reviewSend(receipt,draft,local){
  const {body,token}=receipt;
- const d=modal('Review before sending',composeFields.filter(k=>body[k].length).map(k=>
-  '<div class="review"><b>'+k.toUpperCase()+'</b><p>'+esc(Array.isArray(body[k])?body[k].join(', '):body[k])+'</p></div>').join('')+
-  '<div class="buttons"><button id="edit">Edit</button><button id="confirm" class="primary">Send now</button></div>');
- d.className='composer';$('dismiss').textContent='Keep in Drafts';$('edit').onclick=()=>compose(draft);
+ const fields=['from','to','cc','bcc'].filter(k=>body[k].length).map(k=>
+  '<div class="review-row"><span>'+composeLabels[k]+'</span><bdi>'+esc(Array.isArray(body[k])?body[k].join(', '):body[k])+'</bdi></div>').join('');
+ // A second tap at the Review coordinates must never submit the message.
+ const d=composeSheet('Review','<button id="edit">'+icon('edit')+'Edit</button>',
+  '<section class="compose-scroll"><div class="review-fields">'+fields+'</div>'+
+  (body.replyId?'<div id="threadInfo">Reply threading requested.</div>':'')+
+  '<h3 class="review-subject" dir="auto">'+esc(body.subject)+'</h3>'+
+  '<div id="attachedFiles"></div><div id="fileStatus" role="status"></div>'+
+  '<div class="review-body" dir="auto">'+esc(body.text)+'</div></section>'+
+  '<div class="compose-foot"><span>Check recipients and content before sending.</span>'+
+  '<button id="confirm" class="primary">Send now</button></div>');
+ composeFiles.review(body.attachments||[],draft);
+ $('dismiss').textContent='Keep draft';$('edit').onclick=e=>{if(e.detail<2)compose(draft,local)};
  $('confirm').onclick=async event=>{
    if(!event.isTrusted||$('confirm').disabled)return;
    for(const el of d.querySelectorAll('button'))el.disabled=true;
@@ -159,7 +264,9 @@ function reviewSend(receipt,draft){
 async function drafts(){
  try{
   const rows=await api('drafts');
-  const d=modal('Drafts',rows.length?rows.map((r,i)=>'<button data-draft="'+i+'"><span class="clip">'+esc(r.subject||'(No subject)')+'</span><span class="meta">'+
+  if($('dialog').open)return;
+  const d=modal('Drafts',rows.length?rows.map((r,i)=>'<button data-draft="'+i+'"><span class="clip">'+esc(r.subject||'(No subject)')+
+   '<small class="draft-owner">'+esc(r.from)+'</small></span>'+(r.attachments?.length?composeFiles.clip:'')+'<span class="meta">'+
    (r.state==='draft'?'Edit':'Check Sent')+'</span></button>').join(''):'<p>No drafts.</p>');
   d.onclick=e=>{const b=e.target.closest('[data-draft]');if(!b)return;
    const v=rows[b.dataset.draft];
