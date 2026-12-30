@@ -27,6 +27,14 @@ const blocks=project(`
     <img width="1" height="1" src="https://assets.example.test/pixel">
   </td></tr></table></body></html>`);
 const directions='https://events.example.test/map';
+const mark='https://assets.example.test/mark.png',map='https://assets.example.test/map.png';
+const retryBody=project(`
+ <h2>TEST visit</h2>
+ <a href="${directions}"><img src="cid:unavailable" alt="View arrival details" width="180"></a>
+ <img src="cid:harbor@example.test" alt="TEST ticket" width="100">
+ <img src="${map}" alt="TEST map" width="48">
+ <img src="${mark}" alt="TEST mark" width="48">
+ <img src="https://assets.example.test/pixel" width="1">`);
 const responsive=project(`
  <style>.invite a{font-size:18px}</style>
  <div class="preheader"><a class="mcnButton" href="${directions}">TEST hidden</a></div>
@@ -112,6 +120,8 @@ async function exercise(browser,phone){
  const context=await browser.newContext({viewport:{width,height},hasTouch:phone,isMobile:phone,
   colorScheme:phone?'dark':'light',serviceWorkers:'block'});
  const p=await context.newPage(),errors=[],parts=[],pictures=[],choices=[];
+ const retried=[];
+ let lookup=0;
  p.setDefaultTimeout(5500);
  p.on('pageerror',e=>errors.push(e.message));
  context.on('page',()=>errors.push('Unexpected new window'));
@@ -130,11 +140,18 @@ async function exercise(browser,phone){
   {text:'TEST restricted link',blocks:[{kind:'p',runs:[
    {text:'TEST copy only',href:origin+'/details'}
   ]}],attachments:[]},
-  {text:'TEST print pickup',blocks:responsive,attachments:[]}
+  {text:'TEST print pickup',blocks:responsive,attachments:[]},
+  {text:'TEST travel details',blocks:retryBody,attachments:invitation.attachments}
  ];
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),k=url.pathname;
   if(url.protocol==='blob:'&&url.href.startsWith('blob:'+origin+'/')&&req.resourceType()==='image')return route.continue();
+  if(consent==='retry'&&[map,mark].includes(url.href)&&req.resourceType()==='image'){
+   retried.push(url.href);
+   assert.equal(req.headers().referer,undefined);
+   if(url.href===map&&retried.filter(v=>v===map).length===1)return route.fulfill({status:503,body:''});
+   return route.fulfill({path:path.join(__dirname,'public/icon.png')});
+  }
   if(url.href===remote&&consent&&req.resourceType()==='image'){
    pictures.push({url:req.url(),referer:req.headers().referer});
    return route.fulfill({path:path.join(__dirname,'public/icon.png')});
@@ -143,6 +160,10 @@ async function exercise(browser,phone){
   if(url.origin!==origin)return reject();
   if(k==='/api/message'){
    const {id,part}=req.postDataJSON(),i=items.findIndex(r=>r.id===id);
+   if(part==='1.2'&&i===5){
+    if(++lookup===1)return route.fulfill({status:503,json:{}});
+    return route.fulfill({json:{name:'TEST ticket.jpg',base64:image}});
+   }
    if(part==='1.2'&&i===0){
     parts.push(part);
     if(parts.length===2)await hold;
@@ -268,6 +289,29 @@ async function exercise(browser,phone){
   await p.click('.mail-action');await verifyLink(p,'#openAddress',directions);
   await p.click('#dismiss');
   await p.setViewportSize({width,height});
+  await open(5);
+  await p.locator('#retryInline').waitFor();
+  assert.equal(await p.textContent('.mail-action'),'View arrival details');
+  await p.click('.mail-action');await verifyLink(p,'#openAddress',directions);await p.click('#dismiss');
+  await p.click('#viewMode');await p.click('#viewMode');
+  assert.equal(lookup,1);
+  assert.deepEqual(retried,[]);
+  await p.click('#retryInline');await loaded('TEST ticket');
+  assert.equal(lookup,2);
+  assert(!await p.isVisible('#retryInline'));
+  assert.deepEqual(retried,[]);
+  consent='retry';
+  await p.click('#loadPictures');await loaded('TEST mark');
+  await p.getByText(/Some pictures didn’t load/).waitFor();
+  consent=false;
+  await p.click('#viewMode');await p.click('#viewMode');
+  await p.evaluate(()=>load(true));
+  await p.evaluate(()=>document.querySelector('#loadPictures').click());
+  assert.deepEqual([...retried].sort(),[map,mark].sort());
+  consent='retry';await p.click('#loadPictures');await loaded('TEST map');consent=false;
+  assert.equal(retried.length,3);assert.equal(retried[2],map);
+  assert(!await p.isVisible('#loadPictures'));
+  assert.equal(lookup,2);
   await p.addInitScript(()=>{globalThis.dayfoldExternalLinks=true;globalThis.dayfoldPictures=true});
   await launch(true);
   await verifyLink(p,'.mail-action',reserve);
@@ -278,7 +322,25 @@ async function exercise(browser,phone){
   assert.equal(await nativeSlot.count(),1);
   assert.equal(await nativeSlot.getAttribute('src'),null);
   assert.equal(await nativeSlot.evaluate(el=>el.parentNode.dataset.picture),remote);
+  // The native reader cancels work when the story detaches. A retry always
+  // uses the same trusted-click bridge, never the web image transport.
+  const firstNative=await nativeSlot.elementHandle();
+  await p.click('#viewMode');await p.click('#viewMode');
+  await p.locator('#loadPictures').waitFor();
+  assert.equal(await p.innerText('#loadPictures'),'Load Pictures');
+  await p.click('#loadPictures');
+  assert.equal(await firstNative.evaluate(img=>img.isConnected),false);
+  assert.equal(await nativeSlot.getAttribute('src'),null);
+  // Native failure replaces the unsourced placeholder with its alt text.
+  await nativeSlot.evaluate(img=>{img.parentNode.textContent=img.alt});
+  await p.getByText(/Some pictures didn’t load/).waitFor();
+  assert.equal(await nativeSlot.count(),0);
+  await p.click('#loadPictures');
+  assert.equal(await nativeSlot.getAttribute('src'),null);
+  const stale=await nativeSlot.elementHandle();
   await open(3);
+  await stale.evaluate(img=>{img.parentNode.textContent=img.alt});
+  assert.equal(await p.locator('#loadPictures').count(),0);
   await p.click('button.message-url');
   assert.equal(await p.textContent('#webAddress'),origin+'/details');
   assert.equal(await p.locator('#openAddress').count(),0);

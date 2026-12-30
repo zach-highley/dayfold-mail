@@ -123,6 +123,29 @@ class ReaderTests(TestCase):
         self.assertEqual(runs(html), [dict(text='Read the '), dict(text='FAQ', href='https://beta.example.test/faq'),
                                       dict(text='.')])
 
+    def test_missing_image_only_buttons_keep_their_label_and_outer_address(self):
+        for src in ('cid:missing@example.test', '//img.example.test/pass.png', 'http://img.example.test/pass.png'):
+            html = f'''<a href="https://trip.example.test/boarding?seat=1&amp;gate=2"><span>
+                <img src="{src}" width="240" alt="View  boarding &amp; seat">
+                </span></a>'''
+            self.assertEqual(runs(html), [dict(text='View boarding & seat', button=True,
+                                                href='https://trip.example.test/boarding?seat=1&gate=2')], src)
+        link = 'https://shop.example.test/offer'
+        missing = '<img src="cid:missing" alt="TEST duplicate">'
+        for content in (missing + 'See offer', 'See offer' + missing):
+            self.assertEqual(runs(f'<a href="{link}">{content}</a>'), [dict(text='See offer', href=link)])
+        self.assertEqual(runs(f'<a href="{link}">{missing}<img src="cid:photo" alt="Offer"></a>', {'photo': '3'}),
+                         [dict(image='part:3', alt='Offer', href=link)])
+
+    def test_missing_picture_does_not_resurrect_hidden_or_unsupported_actions(self):
+        for attrs in ('width="1"', 'height="2"', 'style="max-width:1px"', 'hidden',
+                      'style="display:none"', 'class="preheader"', 'style="visibility:hidden"'):
+            self.assertEqual(runs(f'<a href="https://example.test/"><img {attrs} src="cid:test" alt="TEST"></a>'), [])
+        for href in ('file:///TEST', 'mailto:test@example.test', '/relative', 'https://user@example.test'):
+            self.assertEqual(runs(f'<a href="{href}"><img src="cid:test" alt="TEST"></a>'), [])
+        for attrs in ('src="file:///TEST" alt="TEST"', 'src="cid:missing"', 'src="cid:missing" alt="  "'):
+            self.assertEqual(runs(f'<a href="https://example.test/"><img {attrs}></a>'), [])
+
     def test_email_style_resets_keep_inline_links_inline(self):
         html = """<table><tr><td style="background-color:white;padding:18px">
           <p>TEST see <a href="https://events.example.test/" style="background:transparent;border-radius:0">

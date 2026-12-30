@@ -3,6 +3,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {facets} = require('./facets.cjs');
+const {project} = require('./sorting.cjs');
 const inboxPolicy = require('./public/inbox-policy.js');
 
 const base = Object.freeze({sender:'person@example.test', categorySource:'rules', rev:0, later:0,
@@ -130,5 +131,55 @@ test('TEST enabling Filter only retains human requests and service notices in In
     const prefs = {revision:1, filterOnly:[category]};
     assert.equal(inboxPolicy.keepInInbox(row, prefs, 1800000000), expected, subject);
     assert.equal(inboxPolicy.keepInInbox({...row, done:true, rev:1}, prefs, 1800000000), false, subject);
+  }
+});
+
+test('TEST dated payments and changed flights stay in Inbox without relabeling or requesting a reply', () => {
+  const id = 'a'.repeat(32), now = 1800000000;
+  const prefs = {revision:1, filterOnly:['finance.statements', 'travel', 'personal']};
+  for (const [subject, snippet, place] of [
+    ['Your statement is ready', 'Your minimum payment of $45 is due January 12, 2027.'],
+    ['Your monthly statement', 'Please pay $128.56 by January 15, 2027.'],
+    ['Your card statement', 'Please pay £1,240.90 before 12 Feb 2027.'],
+    ['Your bank statement', 'Payment of €0,75 is due 2027-01-18.'],
+    ['Your statement. Please pay USD 90 by Friday', 'Download the statement.'],
+    ['Your flight to London has changed', 'Your flight now departs at 7:15 AM on January 15, 2027.', 'London'],
+    ['Your flight AB123 has changed', 'Your flight to Lisbon now departs January 16, 2027.', 'Lisbon'],
+    ['Your itinerary', 'Your flight AB 123 to São Paulo has been changed. See the new itinerary.', 'São Paulo'],
+    ['Your flight from Boston to New York was changed', 'Review the new itinerary.', 'New York']
+  ]) {
+    for (const priority of [false, true]) {
+      const input = Object.freeze({...base, id, subject, snippet, priority});
+      const [automatic] = project([input], [], []);
+      assert.equal(automatic.category, place ? 'travel' : 'finance', subject);
+      if (place) assert.equal(automatic.trip.place, place, subject);
+      else assert.equal(automatic.subfilter, 'statements', subject);
+      const [filed] = project([input], [], [{id, manual:'personal', rev:1}], [{id, state:'cleared', rev:1}]);
+      assert.equal(filed.category, 'personal');
+      for (const result of [automatic, filed]) {
+        assert.equal(result.protected, true, snippet);
+        assert.equal(result.needsReply, false, snippet);
+        assert.equal(inboxPolicy.keepInInbox(result, prefs, now), true, snippet);
+        assert.equal(inboxPolicy.keepInInbox({...result, done:true}, prefs, now), false, snippet);
+      }
+    }
+  }
+});
+
+test('TEST ordinary statements and travel remain eligible for Filter only', () => {
+  const prefs = {revision:1, filterOnly:['finance.statements', 'travel']};
+  for (const [subject, snippet] of [
+    ['Your statement is ready', 'Your minimum payment of $0.00 is due January 12, 2027.'],
+    ['Your monthly statement', 'Your payment of $45 was received on January 12, 2027.'],
+    ['Your bank statement', 'Please pay $25 by card at the counter.'],
+    ['Your bank statement', 'On Wednesday, TEST wrote: Please pay $45 by Friday.'],
+    ['Your flight AB123 to London', 'Your flight AB123 has not changed.'],
+    ['Your flight to London', 'The weather has changed.'],
+    ['Your flight to Lisbon', 'Your flight to Lisbon has changed my life.'],
+    ['Your flight to Boston', 'How to change your flight AB123.']
+  ]) {
+    const [result] = project([{...base, subject, snippet}], [], []);
+    assert.equal(result.protected, false, snippet);
+    assert.equal(inboxPolicy.keepInInbox(result, prefs, 1800000000), false, snippet);
   }
 });

@@ -135,8 +135,10 @@ function render(reset=false){
  }
  drawList();read();
 }
+const mailbox=mailList($('rows'),id=>rows.find(r=>r.id===id),select,drawList);
+guardReaderTools($('tools'),current,notice);
 function drawList(){
- const list=$('rows'),top=list.scrollTop,focused=list.contains(document.activeElement);
+ if(!data||mailbox.paused())return;
  let html='',last='';
  const mixed=data.accounts.length>1&&($('search').value.trim()||!data.accounts.some(a=>a.id===view));
  const accountById=new Map(data.accounts.map(a=>[a.id,a.address]));
@@ -155,8 +157,7 @@ function drawList(){
  }
  if(!rows.length)html='<div class="empty">'+icon('inbox')+(onlyUnread?'No unread messages here.':
   view==='old'&&tab==='Routine only'?'No read promotions qualify. Flags, reminders and uncertain mail stay put.':'No messages in this view.')+'</div>';
- list.innerHTML=html;list.scrollTop=top;
- if(focused)list.querySelector('.selected')?.focus({preventScroll:true});
+ mailbox.paint(html);
 }
 function current(){return rows.find(r=>r.id===selected)}
 function read(){
@@ -208,6 +209,7 @@ function notice(text,undo){
  undoTimer=setTimeout(()=>t.hidden=true,5200)
 }
 function select(id,reveal){
+ if(!rows.some(r=>r.id===id))return;
  reading.intent(id);
  selected=id;const i=rows.findIndex(r=>r.id===id);
  if(i>=limit){limit=i+50;drawList()}
@@ -277,6 +279,7 @@ function pin(){
 }
 function done(r=current()){if(r)change(r,{done:!r.done,later:0,keep:r.done||r.keep},r.done?'Moved to Inbox':'Archived in Dayfold')}
 function clearInbox(setup=false){
+ mailbox.reset();touch=null;
  reading.intent('');message=null;data=null;all=[];rows=[];selected='';lastVersion='';failed=true;
  document.dispatchEvent(new Event('dayfold-inbox'));
  document.body.classList.remove('reading');
@@ -344,7 +347,6 @@ async function load(force=false){
  }finally{loading=false}
 }
 $('rows').onscroll=()=>{let l=$('rows');if(l.scrollTop+l.clientHeight>=l.scrollHeight-350&&limit<rows.length){limit+=80;drawList()}};
-$('rows').onclick=e=>{let b=e.target.closest('[data-id]');if(b)select(b.dataset.id)};
 $('tabs').onclick=e=>{
  const button=e.target.closest('[data-tab]');if(!button)return;
  if(button.dataset.tab==='Unread')onlyUnread=false;
@@ -428,14 +430,20 @@ document.addEventListener('keydown',e=>{
 });
 let touch;
 $('rows').addEventListener('touchstart',e=>{
+ if(e.touches.length!==1){touch=null;return}
  const t=e.touches[0];touch={x:t.clientX,y:t.clientY,id:e.target.closest('[data-id]')?.dataset.id}
 },{passive:true});
+$('rows').addEventListener('touchcancel',()=>{touch=null},{passive:true});
 $('rows').addEventListener('touchend',e=>{
- if(!touch?.id||touch.x<30)return;
- const t=e.changedTouches[0],dx=t.clientX-touch.x;
- if(Math.abs(dx)<95||Math.abs(t.clientY-touch.y)>36)return;
- if(!rows.some(r=>r.id===touch.id))return;
- e.preventDefault();selected=touch.id;read();if(dx>0)pin();else $('more').click();touch=null
+ const start=touch;touch=null;
+ if(!start?.id||start.x<30)return;
+ const t=e.changedTouches[0],dx=t.clientX-start.x;
+ if(Math.abs(dx)<95||Math.abs(t.clientY-start.y)>36)return;
+ e.preventDefault();
+ const row=rows.find(r=>r.id===start.id),allowed=mailbox.matches(row);
+ mailbox.release();
+ if(!allowed)return;
+ selected=row.id;read();if(dx>0)pin();else $('more').click();
 },{passive:false});
 matchMedia('(max-width:740px)').addEventListener('change',()=>{if(data)read()});
 window.addEventListener('blur',()=>reading.intent(''));

@@ -69,7 +69,7 @@ const mailReader=(()=>{
     if(job!==message)return;
     const result=await api('message',{id:job.id,part});
     if(job===message)return pixels(result.base64);
-   }).catch(()=>undefined);
+   }).catch(error=>/^4\d\d$/.test(error?.message)&&error.message!=='429'?undefined:null);
    job.queue=loaded;
    job.images.set(part,loaded);
   }
@@ -79,23 +79,53 @@ const mailReader=(()=>{
   const attached=new Map(body.attachments.map(f=>[f.part,f.size]));
   const native=globalThis.dayfoldPictures===true;
   const legacy=!!globalThis.dayfoldAppearance&&!native;
-  const remote=[];
+  const remote=new Set(),local=new Set(),nativeUrls=new Set();
+  let story,requested=false;
   let budget=8*1024*1024, n=0, auto=0;
+  function offer(actions){
+   if(!story||!actions.size||job!==message)return;
+   const outside=actions===remote,id=outside?'loadPictures':'retryInline';
+   if(story.querySelector('#'+id))return;
+   const bar=element('div','picture-consent');
+   const note=!outside?'An embedded picture didn’t load.':legacy?'Update Dayfold to load pictures from the sender.':
+    (requested?'Some pictures didn’t load. ':'')+'Loading pictures can tell the sender you opened this message.';
+   bar.append(element('span',null,note));
+   story.prepend(bar);
+   if(outside&&legacy)return;
+   // Build 3 recognizes this exact button on a trusted click. No background
+   // retries, transfer between messages or fallback to browser requests.
+   const button=element('button',null,outside?'Load Pictures':'Try again');
+   button.id=id;
+   button.onclick=e=>{
+    if(!e.isTrusted||e.defaultPrevented||e.button!==0||!bar.isConnected||document.hidden||job!==message)return;
+    if(outside)requested=true;
+    const pending=[...actions];
+    actions.clear();bar.remove();
+    pending.forEach(run=>run());
+   };
+   bar.append(button);
+  }
   function add(container,run){
    const alt=typeof run.alt==='string'?run.alt.slice(0,512):'';
    const slot=element('span','picture-slot',alt);
    const part=run.image.startsWith('part:')?run.image.slice(5):'';
    const url=destination(run.image);
-   const img=element('img','mail-picture');
-   img.alt=alt;
-   img.referrerPolicy='no-referrer';
-   img.decoding='async';
-   if(Number.isInteger(run.width)&&run.width>2&&run.width<=8192)img.width=run.width;
+   const template=element('img','mail-picture');
+   template.alt=alt;
+   template.referrerPolicy='no-referrer';
+   template.decoding='async';
+   if(Number.isInteger(run.width)&&run.width>2&&run.width<=8192)template.width=run.width;
    if(++n>80)return;
    if(!part&&!run.image.startsWith('data:')&&!(url?.secure&&url.web))return;
-   const show=src=>{
+   const show=(src,onFailure)=>{
     if(!src){slot.textContent=alt||'Picture unavailable';return}
-    img.onerror=()=>{if(slot.contains(img)){slot.textContent=alt||'Picture unavailable';slot.classList.remove('loaded')}};
+    // WebKit can retain a failed load on the original image element.
+    const img=template.cloneNode();
+    img.onerror=()=>{
+     if(!slot.contains(img))return;
+     slot.textContent=alt||'Picture unavailable';slot.classList.remove('loaded');
+     onFailure?.();
+    };
     slot.classList.add('loaded');slot.replaceChildren(img);
     if(src.startsWith('data:')){
      const mime=src.slice(5,src.indexOf(';'));
@@ -105,7 +135,7 @@ const mailReader=(()=>{
      img.addEventListener('load',release,{once:true});
      img.addEventListener('error',release,{once:true});
      img.src=handle;
-    }else img.src=src;
+    }else{img.loading='lazy';img.src=src}
    };
    container.append(slot);
    if(part){
@@ -114,34 +144,61 @@ const mailReader=(()=>{
      slot.textContent=alt||'See attachment';return;
     }
     auto++;budget-=size;
-    inline(job,part).then(src=>{if(job===message)show(src)});
+    const attempt=()=>inline(job,part).then(src=>{
+     if(job!==message)return;
+     show(src);
+     if(src===null){
+      job.images.delete(part);
+      local.add(attempt);offer(local);
+     }
+    });
+    attempt();
    }else if(run.image.startsWith('data:')){
     const bits=run.image.split(',')[1];
     if(bits?.length<=350000)try{show(pixels(bits))}catch{show()}
    }else{
     if(!alt&&!run.href)slot.hidden=true;
     if(!alt&&run.href)slot.textContent='View on '+(destination(run.href)?.host||'website');
-    if(native)slot.dataset.picture=url.address;
-    remote.push(()=>{
+    if(native){
+     // Keep the native bridge's eight-URL budget across every retry.
+     if(!nativeUrls.has(url.address)&&nativeUrls.size>=8)return;
+     nativeUrls.add(url.address);
+     slot.dataset.picture=url.address;
+    }
+    const failed=()=>{
+     if(job!==message)return;
+     if(!alt&&!run.href&&!run.width&&!run.height){slot.hidden=true;return}
+     remote.add(attempt);offer(remote);
+    };
+    const attempt=()=>{
      if(!slot.isConnected||job!==message||legacy)return;
      slot.hidden=false;
-     if(native)slot.replaceChildren(img);
-     else{img.loading='lazy';show(url.address)}
-    });
+     if(!native){show(url.address,failed);return}
+     // The isolated native script replaces the image with alt text on
+     // failure. A fresh, source-less node also isolates late completions.
+     const target=template.cloneNode();
+     slot.replaceChildren(target);
+     const watch=new MutationObserver(()=>{
+      if(!slot.contains(target)){watch.disconnect();failed()}
+     });
+     watch.observe(slot,{childList:true});
+     target.addEventListener('load',()=>watch.disconnect(),{once:true});
+    };
+    remote.add(attempt);
    }
   }
   function control(container){
-   if(!remote.length)return;
-   const bar=element('div','picture-consent');
-   bar.append(element('span',null,legacy?'Update Dayfold to load pictures from the sender.':
-    'Loading pictures can tell the sender you opened this message.'));
-   if(legacy){container.prepend(bar);return}
-   const show=element('button',null,'Load Pictures');
-   show.id='loadPictures';
-   show.onclick=()=>{if(job===message){bar.remove();remote.forEach(fn=>fn())}};
-   bar.append(show);container.prepend(bar);
+   story=container;
+   offer(remote);
   }
-  return {add,control};
+  function suspend(){
+   // Detaching the story cancels an in-flight native batch. Leave its
+   // unfinished slots retryable when the reader returns to formatted mail.
+   if(!native)return;
+   for(const img of story.querySelectorAll('.picture-slot[data-picture] > img:not([src])'))
+    img.parentNode.textContent=img.alt||'Picture unavailable';
+  }
+  return {add,control,suspend};
  }
  function formatted(job,body,text){
   const area=document.querySelector('.preview');
@@ -186,7 +243,7 @@ const mailReader=(()=>{
   mode.id='viewMode';
   mode.onclick=()=>{
    const plain=area.contains(bodyView);
-   if(plain)displayText(text);
+   if(plain){kit.suspend();displayText(text)}
    else area.replaceChildren(bodyView);
    mode.textContent=plain?'Formatted':'Plain text';
   };

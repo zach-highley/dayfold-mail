@@ -6,7 +6,7 @@ const fileTypes = {
   '/': 'text/html', '/icon.svg': 'image/svg+xml', '/icon.png': 'image/png',
   '/manifest.webmanifest': 'application/manifest+json'
 };
-for (const code of ['search', 'inbox-policy', 'refine', 'app', 'reading', 'seasons', 'reader', 'client', 'compose-files', 'recipients', 'sender', 'compose', 'accounts', 'ondevice', 'mail-settings', 'settings'])
+for (const code of ['search', 'inbox-policy', 'refine', 'app', 'mail-list', 'reading', 'seasons', 'reader', 'client', 'compose-files', 'recipients', 'sender', 'compose', 'accounts', 'ondevice', 'mail-settings', 'settings'])
   fileTypes['/' + code + '.js'] = 'text/javascript';
 for (const style of ['style', 'terminal', 'paper', 'accounts', 'settings', 'compose', 'filters', 'seasons', 'reader'])
   fileTypes['/' + style + '.css'] = 'text/css';

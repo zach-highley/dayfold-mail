@@ -25,6 +25,16 @@ function paymentText(text) {
   return text.replace(/\bno (?:payment|balance|amount) (?:is )?(?:due|required)\b|\b(?:amount|balance|total) due:? [$£€]?0(?:[.,]00)?(?!\d|[.,]\d)/g, '');
 }
 
+// Protection only. A dated request inside a statement does not turn it into
+// a bill, and a changed flight keeps its original destination group.
+const amount = /(?:[$£€]|(?:usd|gbp|eur) ) ?(?=[\d.,]{0,15}[1-9])\d{1,9}(?:[.,]\d{1,3}){0,4}/.source;
+const month = /(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?/.source;
+const date = '(?:' + month + ' \\d{1,2}|\\d{1,2} ' + month +
+  '|\\d{1,2}[/-]\\d{1,2}|\\d{4}-\\d{2}-\\d{2}|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow)';
+const datedPayment = new RegExp('\\b(?:payment of ' + amount + ' (?:is )?due(?: on| by)?|(?:please|you must) pay ' +
+  amount + ' (?:by|before|on)) ' + date + '\\b');
+const changedFlight = /\bflight(?: (?:[a-z]{1,3} ?)?\d{1,5}[a-z]?)?(?: (?:from|to) [\p{L} '-]{2,64})? (?:has (?:been )?|was )changed(?=$|[\n.,:;!]| -| (?:from|to|and|for|by|its)\b)/u;
+
 const finance = [
   ['refunds',
     /\b(?:refund(?:s|ed)?(?! (?:policy|terms|window))|chargeback|reimbursement|reimbursed)\b/,
@@ -127,7 +137,8 @@ function signals(row) {
   const needsReply = human && !noResponse.test(text) &&
     (support || (!ignore.some(rule => rule.test(text)) && requests.some(rule => rule.test(text))));
   const critical = /\b(?:fraud|breach|sign[ -]?in attempt|action required|important notice|due (?:today|tomorrow)|deadline|suspended|failed|declined|overdue|past due|unauthorized|urgent|cancel(?:ed|led)|(?:gate|schedule|flight|departure|platform) (?:has )?(?:change[d]?|update|delay)|delay(?:ed)?|rescheduled|rebooked|boarding pass|check[ -]?in (?:open|now|for))\b/.test(text);
-  const protectedEvent = critical || obligations.some(rule => rule.test(moneySubject) || rule.test(moneyPreview)) ||
+  const protectedEvent = critical || datedPayment.test(text) || changedFlight.test(text) ||
+    obligations.some(rule => rule.test(moneySubject) || rule.test(moneyPreview)) ||
     serviceEvents.some(rule => rule.test(text));
   return {subject, preview, sender, money, notice, release, support, needsReply, critical:protectedEvent};
 }

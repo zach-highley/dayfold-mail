@@ -76,7 +76,11 @@ Try `kind:receipts`, `trip:london`, `is:reply`, `is:archived`, `category:warm`, 
 
 Dayfold rebuilds headings, paragraphs, buttons, lists and pictures from supported mail. **Plain text** is available alongside a formatted message. Oversized or unsupported documents may show only text. No scripts or sender styles run. Inspect the address before visiting a link. **Load Pictures** requests remote images for that message. The sender may learn your network address and that you opened the message. Embedded pictures come from the message itself.
 
+If a picture fails, choose **Load Pictures** again for missing outside images or **Try again** for embedded ones. Buttons made from images can still show a link label when the image is unavailable. A link label is supplied by the sender. Always check the destination.
+
 If the full message is unavailable, **Try again** requests it once. A preview can end in the middle of a sentence or link, so it cannot be forwarded. Attachments remain available even when there is no text.
+
+Dayfold keeps your place when mail arrives above you. If the selected message changes while you’re pressing a toolbar button, check the new selection before trying again.
 
 Opening a message preserves its provider read status. Dayfold marks it read after you select it and leave the text open in the foreground for 1.4 seconds. The initial desktop selection, unread-only lists, previews, picture-only messages and attachments alone do not trigger this. You can turn it off, mark mail unread, undo a change or choose **Use mailbox read status**. Explicit choices take precedence.
 

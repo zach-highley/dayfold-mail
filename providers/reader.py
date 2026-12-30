@@ -180,12 +180,12 @@ class _Reader(_ReaderParser):
                         return
                     if pixels <= 8192:
                         dims[key] = pixels
+        alt = ' '.join(_RD_DROP.sub('', attrs.get('alt', '')).split())[:512]
         if src[:4].lower() == 'cid:':
             cid = _rd_unquote(src[4:]).strip('<>')
             handle = self.cids.get(cid)
-            if not isinstance(handle, str) or len(handle) > 128 or not _rd.fullmatch(r'[0-9]+(?:\.[0-9]+)*', handle):
-                return
-            image = 'part:' + handle
+            valid = isinstance(handle, str) and len(handle) <= 128 and _rd.fullmatch(r'[0-9]+(?:\.[0-9]+)*', handle)
+            image = 'part:' + handle if valid else ''
         elif src[:5].lower() == 'data:':
             image = _rd_inline(src)
             encoded = image.partition(',')[2]
@@ -195,11 +195,15 @@ class _Reader(_ReaderParser):
         else:
             image = _rd_link(src, image=True)
         if not image:
+            # An image-only action can still have a usable label. Keep only
+            # its outer link, never reconstruct or request a missing picture.
+            if (alt and state.get('href') and not state.get('zero') and
+                    (src[:4].lower() == 'cid:' or _rd_link('https:' + src if src.startswith('//') else src))):
+                state['anchor'].setdefault('alt', alt)
             return
         self.images += 1
         if self.images > 80:
             raise ValueError
-        alt = ' '.join(_RD_DROP.sub('', attrs.get('alt', '')).split())[:512]
         item = dict(image=image, alt=alt, **dims)
         if state.get('href'):
             item['href'] = state['href']
@@ -251,6 +255,7 @@ class _Reader(_ReaderParser):
                 state['cell'] = False
             if tag == 'a':
                 state['href'] = _rd_link(attrs.get('href', ''))
+                state['anchor'] = {'start': (self.total, self.images)}
                 wrapper = state.get('cell') or state.get('action_wrap') or (state.get('rounded') and not self.runs)
                 state['button'] = bool(state['href']) and _rd_button(attrs, css, wrapper)
                 if state['button']:
@@ -275,6 +280,15 @@ class _Reader(_ReaderParser):
             key, state = self.stack[i]
             if key == tag:
                 if not state.get('hide'):
+                    if key == 'a':
+                        anchor = state['anchor']
+                        if anchor.get('alt') and anchor['start'] == (self.total, self.images):
+                            self.total += len(anchor['alt'])
+                            if self.total > 100000:
+                                raise ValueError
+                            self.flush()
+                            self.append(dict(text=anchor['alt'], href=state['href'], button=True))
+                            self.flush()
                     if state.get('button') and key in _RD_FLOW:
                         self.handle_data(' ')
                     elif key in _RD_FLOW or key in _RD_KIND or key == 'a' and state.get('button'):
