@@ -48,7 +48,53 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
         try? FileManager.default.removeItem(at: temporary)
     }
 
-    func load() {
+    enum Control: String {
+        case today, commands, compose
+    }
+
+    var ready: Bool { !loading && problem == nil }
+
+    func activate(_ control: Control) {
+        guard ready, origin.allows(webView.url) else { return }
+        // Run in an isolated world, with no message data crossing the bridge.
+        let script = """
+        if (location.origin !== expected || document.querySelector('dialog[open]')) return;
+        const button = document.getElementById(control);
+        if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+        document.body.classList.remove('drawer');
+        button.click();
+        """
+        webView.callAsyncJavaScript(script, arguments: ["expected": origin.authority, "control": control.rawValue],
+                                    in: nil, in: .defaultClient, completionHandler: nil)
+    }
+
+    enum EditState { case clear, composing, busy, unknown }
+
+    func checkEditor(_ completion: @escaping (EditState) -> Void) {
+        guard let url = webView.url else { return completion(.clear) }
+        guard origin.allows(url) else { return completion(.unknown) }
+        let script = """
+        if (location.origin !== expected) return 'unknown';
+        const editor = document.querySelector('dialog.composer[open]');
+        if (!editor) return 'clear';
+        return editor.querySelector('#save:disabled, #confirm:disabled') ? 'busy' : 'composing';
+        """
+        webView.callAsyncJavaScript(script, arguments: ["expected": origin.authority],
+                                    in: nil, in: .defaultClient) { result in
+            switch (try? result.get()) as? String {
+            case "clear": completion(.clear)
+            case "composing": completion(.composing)
+            case "busy": completion(.busy)
+            default: completion(.unknown)
+            }
+        }
+    }
+
+    func reload() {
+        load()
+    }
+
+    private func load() {
         problem = nil
         loading = true
         if configured {

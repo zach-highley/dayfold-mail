@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'), path=require('node:path');
 const {snapshotReader}=require('./snapshot.cjs');
-const fileTypes={'/':'text/html','/app.js':'text/javascript','/client.js':'text/javascript','/compose.js':'text/javascript','/style.css':'text/css',
+const fileTypes={'/':'text/html','/search.js':'text/javascript','/app.js':'text/javascript','/client.js':'text/javascript','/compose.js':'text/javascript','/style.css':'text/css',
   '/terminal.css':'text/css','/paper.css':'text/css','/icon.svg':'image/svg+xml','/icon.png':'image/png','/manifest.webmanifest':'application/manifest+json'};
 function handler({permitted,read,choices,origin,mail,assistant}) {
   const authority=new URL(origin).host;

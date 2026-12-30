@@ -69,8 +69,9 @@ function render(reset=false){
  if(!data)return;
  navigation(); updateStatus();
  const query=$('search').value.toLowerCase().trim();
- const criteria=query.split(/\s+/);
- const base=all.filter(r=>(query?criteria.every(w=>r.search.includes(w)):match(r,view))&&(!onlyUnread||r.unread));
+ const matches=compileQuery(query,{pinned,focus,due,inbox:r=>match(r,'inbox'),later:r=>match(r,'clock'),
+  address:r=>data.accounts.find(a=>a.id===r.account).address});
+ const base=all.filter(r=>(query?matches(r):match(r,view))&&(!onlyUnread||r.unread));
  const split=!query&&(view==='inbox'||view==='old'||!views[view]);
  const filters={'All':()=>true,'Focus':focus,'Other':r=>!focus(r)};
  if(view==='old'){delete filters.Focus;delete filters.Other;filters['Routine only']=r=>r.routine}
@@ -105,7 +106,7 @@ function drawList(){
    '<span class="source-line"><span class="dot c'+n+'"></span><span class="clip">'+esc(data.accounts[n].address)+'</span>'+
    (due(r)?' · Returned':r.priority?' · '+esc(reasons[r.reason]||'Alert'):'')+'</span></span></button>';
  }
- if(!rows.length)html='<div class="empty">'+icon('inbox')+(view==='old'&&tab==='Routine only'?'Nothing meets every archive safeguard.':'No messages in this view.')+'</div>';
+ if(!rows.length)html='<div class="empty">'+icon('inbox')+(view==='old'&&tab==='Routine only'?'No messages qualify for cleanup.':'No messages in this view.')+'</div>';
  list.innerHTML=html;list.scrollTop=top;
 }
 function current(){return rows.find(r=>r.id===selected)}
@@ -114,7 +115,7 @@ function read(){
  const r=current(),i=rows.indexOf(r);
  $('prev').disabled=i<1;$('next').disabled=i<0||i===rows.length-1;
  for(const k of ['star','later','done'])$(k).disabled=!r;
- if(!r){$('reader').innerHTML='<div class="empty">'+icon('inbox')+'Select a message to preview it here.</div>';return}
+ if(!r){message=null;$('reader').innerHTML='<div class="empty">'+icon('inbox')+'Select a message to preview it here.</div>';return}
  $('star').setAttribute('aria-pressed',!!r.star);
  $('star').disabled=!!r.flagged;
  $('star').title=r.flagged?'Flagged in your mail provider':r.star?'Unpin (F)':'Pin (F)';
@@ -125,7 +126,7 @@ function read(){
  $('reader').innerHTML='<div class="body"><div class="eyebrow"><span class="dot c'+n+'"></span>'+esc(data.accounts[n].address)+
   (status?'<span class="label">'+esc(status)+'</span>':'')+'</div><h2>'+esc(r.subject||'(No subject)')+'</h2>'+
   '<div class="person">'+avatar(r)+'<div class="clip"><b>'+esc(name(r))+'</b><div class="meta clip">'+esc(r.sender)+'</div>'+
-  '<div class="meta">'+esc(full(r.time))+'</div></div></div><p class="preview">'+esc(r.snippet||'No cached preview. Open the original in Mail.')+'</p>'+
+  '<div class="meta">'+esc(full(r.time))+'</div></div></div><p class="preview">'+esc(r.snippet||'Preview unavailable.')+'</p>'+
   '<div id="files"></div><div id="messageState" class="hint"></div>'+
   '<div class="actions"><button id="reply">'+icon('reply')+'Reply</button><button id="forward">'+icon('forward')+'Forward</button><button id="suggest" hidden>Suggest reply</button></div>'+
   '<div id="why"></div></div>';
@@ -208,7 +209,7 @@ async function load(force=false){
  }catch{
   failed=true;lastVersion='';
   if(data&&now()-data.at<86400)updateStatus();
-  else {data=null;all=[];rows=[];selected='';document.body.className='';
+  else {message=null;data=null;all=[];rows=[];selected='';document.body.className='';
    for(const id of ['views','accounts','reader','tabs','count'])$(id).replaceChildren();
    $('rows').innerHTML='<p class="empty">Inbox unavailable. Check your connection and mail source.</p>';
    $('sync').textContent='Try again';$('warning').hidden=false;$('warning').textContent='No current snapshot'}
@@ -230,6 +231,7 @@ $('help').onclick=()=>modal('Using Dayfold',
  '<p>Focus shows pins, returning mail, and possible requests and alerts from the last seven days. Check Other too. The dot means unread in your mail provider.</p>'+
  '<p>Pins, Later and Done sync across this app only. your mail provider flags also appear under Pinned. Change those flags in Mail. Nothing here marks mail read or archives it.</p>'+
  '<p><kbd>⌘ K</kbd> Commands &nbsp; <kbd>/</kbd> Search &nbsp; <kbd>J</kbd> <kbd>K</kbd> Navigate</p><p><kbd>F</kbd> Pin &nbsp; <kbd>H</kbd> Later &nbsp; <kbd>E</kbd> Done</p>'+
+ '<p>Try <kbd>is:focus</kbd>, <kbd>from:maya</kbd>, <kbd>account:home</kbd>, <kbd>subject:"travel plans"</kbd>, <kbd>-is:done</kbd> or <kbd>after:2026-01-01</kbd>. Search covers headers and previews.</p>'+
  '<p>On touch screens swipe a row right for Later or left for Done. Use Undo to reverse it.</p>'+
  (data?'<p>Snapshot '+esc(full(data.at))+' · Source last changed '+esc(full(data.indexTime))+'</p>':''));
 document.addEventListener('keydown',e=>{

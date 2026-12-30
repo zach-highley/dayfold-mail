@@ -187,3 +187,20 @@ test('TEST message and attachment reads use the selected account and return only
   assert.equal((await call('message',{id:item.id})).status,503);
   assert.equal(read.mock.callCount(),2);
 });
+
+test('TEST changes to sender identity or permissions invalidate existing approvals',async t=>{
+  const send=t.mock.fn(async()=>true);
+  const f=fixture(t,{transport:{send}});
+  const {token}=await f.review();
+  const [a]=f.data.accounts;
+  f.data.accounts=[{...a,id:'c'.repeat(32)}];
+  assert.equal((await f.call('submit',confirm(token))).status,409);
+  f.data.accounts=[a];
+  const second=await f.call('review',saved);
+  f.data.senders=[];
+  assert.equal((await f.call('submit',confirm(second.value.token))).status,409);
+  assert.equal((await f.call('review',saved)).status,403);
+  f.data.accounts=[];
+  assert.deepEqual((await f.call('drafts',{})).value,[]);
+  assert.equal(send.mock.callCount(),0);
+});

@@ -14,6 +14,22 @@ struct DayfoldApp: App {
         #if os(macOS)
         .defaultSize(width: 1320, height: 850)
         #endif
+        .commands { MailCommands() }
+    }
+}
+
+private struct MailCommands: Commands {
+    @FocusedObject private var session: MailSession?
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Compose") { session?.activate(.compose) }
+                .keyboardShortcut("n")
+                .disabled(session?.ready != true)
+            Button("Commands") { session?.activate(.commands) }
+                .keyboardShortcut("k")
+                .disabled(session?.ready != true)
+        }
     }
 }
 
@@ -145,6 +161,35 @@ private struct ConnectionForm: View {
 private struct Inbox: View {
     @StateObject private var session: MailSession
     @Binding var settings: Bool
+    @State private var requested: SessionChange?
+    @State private var busy = false
+    @State private var checking = false
+
+    private enum SessionChange: String, Identifiable {
+        case reload = "Reload"
+        case settings = "Server settings"
+        var id: String { rawValue }
+    }
+
+    private func request(_ change: SessionChange) {
+        guard !checking, requested == nil else { return }
+        checking = true
+        session.checkEditor { state in
+            checking = false
+            switch state {
+            case .clear: proceed(change)
+            case .busy: busy = true
+            case .composing, .unknown: requested = change
+            }
+        }
+    }
+
+    private func proceed(_ change: SessionChange) {
+        switch change {
+        case .reload: session.reload()
+        case .settings: settings = true
+        }
+    }
 
     init(origin: ServerOrigin, settings: Binding<Bool>) {
         _session = StateObject(wrappedValue: MailSession(origin: origin))
@@ -161,8 +206,8 @@ private struct Inbox: View {
                     } description: {
                         Text(problem)
                     } actions: {
-                        Button("Try again") { session.load() }.buttonStyle(.borderedProminent)
-                        Button("Server settings") { settings = true }
+                        Button("Try again") { request(.reload) }.buttonStyle(.borderedProminent)
+                        Button("Server settings") { request(.settings) }
                     }.background(.background)
                 } else if session.loading {
                     ProgressView("Connecting…").padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -174,14 +219,44 @@ private struct Inbox: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .navigation) {
-                    Button("Server settings", systemImage: "slider.horizontal.3") { settings = true }
+                    Button("Server settings", systemImage: "slider.horizontal.3") { request(.settings) }
                         .keyboardShortcut(",", modifiers: .command)
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Reload", systemImage: "arrow.clockwise") { session.load() }
-                        .keyboardShortcut("r", modifiers: .command)
+                #if os(macOS)
+                ToolbarItemGroup(placement: .primaryAction) {
+                    shortcuts
+                    Button("Compose", systemImage: "square.and.pencil") { session.activate(.compose) }
+                        .disabled(!session.ready).help("Compose (⌘N)")
+                    reload
                 }
+                #else
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("Mail actions", systemImage: "ellipsis.circle") {
+                        shortcuts
+                        Divider()
+                        reload
+                    }
+                }
+                #endif
             }
+        }
+        .focusedSceneObject(session)
+        .alert(item: $requested) { change in
+            let reload = change == .reload
+            return Alert(
+                title: Text(reload ? "Reload and leave the editor?" : "Open server settings?"),
+                message: Text(reload ? "Unsaved edits may be lost. Keep editing to save your draft first."
+                              : "Reconnecting or disconnecting can discard unsaved edits. Save your draft first."),
+                primaryButton: reload
+                    ? .destructive(Text("Reload")) { proceed(change) }
+                    : .default(Text("Server settings")) { proceed(change) },
+                secondaryButton: .cancel(Text("Keep editing"))
+            )
+        }
+        .alert("Mail is still working", isPresented: $busy) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Wait for the current action to finish before changing the connection.")
         }
         .fileExporter(isPresented: $session.exporting, document: session.document,
                       contentType: .data, defaultFilename: session.filename) { result in
@@ -191,6 +266,20 @@ private struct Inbox: View {
         .alert("Couldn’t save attachment", isPresented: $session.downloadFailed) {
             Button("OK", role: .cancel) {}
         }
+    }
+
+    @ViewBuilder private var shortcuts: some View {
+        Button("Today", systemImage: "sun.max") { session.activate(.today) }
+            .disabled(!session.ready).help("Today")
+        Button("Commands", systemImage: "command") { session.activate(.commands) }
+            .disabled(!session.ready).help("Commands (⌘K)")
+    }
+
+    private var reload: some View {
+        Button("Reload", systemImage: "arrow.clockwise") { request(.reload) }
+            .keyboardShortcut("r", modifiers: .command)
+            .disabled(session.loading && session.problem == nil)
+            .help("Reload (⌘R)")
     }
 }
 

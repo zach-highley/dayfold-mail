@@ -46,6 +46,8 @@ Choose **Harbor** for three panes, **Nightshift** for a denser dark view or **Pa
 | Compose or reply | C or R |
 | Shortcuts | ? |
 
+Search headers and previews with phrases and filters. Try `from:"Maya Chen" is:unread`, `account:home -is:done`, or `subject:booking after:2026-01-01`. Dates use your local time zone.
+
 On touchscreens, swipe right for Later or left for Done. Reopen Later or Done to change your choice. Automatic cleanup is off by default. When enabled, it moves only tightly matched read Gmail sale notices older than 30 days to Done in Dayfold. A missing date, uncertain sender, reply, flag or other protected signal keeps mail visible. Review or undo in Settings. Standard IMAP lacks the same promotion evidence and stays manual.
 
 Sending requires account opt-in and a separate confirmation for each message. Check the sender, recipients and text before confirming. If acceptance is uncertain, check with your provider before trying again. Dayfold never retries a send automatically.

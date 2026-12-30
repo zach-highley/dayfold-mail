@@ -20,7 +20,7 @@ targets:
     sources: [Shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.dayfold.mail.ios
+        PRODUCT_BUNDLE_IDENTIFIER: org.dayfold.mail
         TARGETED_DEVICE_FAMILY: "1,2"
     info:
       path: Generated/iOS-Info.plist
@@ -45,7 +45,7 @@ targets:
     sources: [Shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: org.dayfold.mail.macos
+        PRODUCT_BUNDLE_IDENTIFIER: org.dayfold.mail
         ENABLE_HARDENED_RUNTIME: YES
     info:
       path: Generated/macOS-Info.plist

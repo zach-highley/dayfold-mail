@@ -67,7 +67,7 @@ function mail(file,transport){
       return ok({text:result.text,replyTo:result.replyTo,attachments:result.attachments||[]});
     }finally{reads--}
   }
-  if(action==='drafts')return ok(list.all().map(r=>({...JSON.parse(r.body),id:r.id,rev:r.rev,state:r.state})));
+  if(action==='drafts')return ok(list.all().map(r=>({...JSON.parse(r.body),id:r.id,rev:r.rev,state:r.state})).filter(d=>snapshot.accounts.some(a=>a.address===d.from)));
   if(action==='save'){
     const body=normalize(input,snapshot.accounts,false);
     if(!body||!uuid(id)||!Number.isSafeInteger(rev)||rev<0)return bad;

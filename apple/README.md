@@ -18,6 +18,19 @@ Administrators can set the string key `DayfoldServerURL` in managed app configur
 
 The client loads the existing Dayfold interface through a nonpersistent web view. The server provides mail access and authentication. Navigation stays on the configured origin. Use the server's own attachment controls to save files up to 25 MiB through the system file picker. Downloading temporarily stages data in the app's sandbox. A saved copy remains wherever you export it.
 
+## Mail controls
+
+The Mac toolbar has Today, Commands, Compose and Reload. On iPhone and iPad, open the ellipsis menu for Today, Commands and Reload. Use the pencil in the inbox to compose.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘N | Compose |
+| ⌘K | Commands |
+| ⌘R | Reload |
+| ⌘, | Server settings |
+
+A mail dialog stays open when you use another mail shortcut. If the composer or send review is open, Dayfold asks before reloading or going to server settings. Choose **Keep editing** and save your draft first. While a save or submission is in progress, wait for the result before changing the connection.
+
 ## Offline checks
 
 Run the URL checks without starting a server or opening mail.
@@ -27,3 +40,5 @@ out=$(mktemp -d)
 xcrun swiftc Shared/ServerOrigin.swift Tests/OriginTests.swift -o "$out/origin-tests"
 "$out/origin-tests"
 ```
+
+Both targets use the same bundle identifier for a shared store record. Set a unique identifier on both targets and choose your own signing team before distributing a fork.
