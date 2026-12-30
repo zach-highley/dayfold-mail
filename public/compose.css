@@ -122,3 +122,36 @@ dialog.composer[open]{
 #testRecipients{padding-block:10px;font-size:.9rem;color:var(--sub);line-height:1.45}
 #testRecipients div{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:8px}
 #testRecipients button{background:var(--soft);color:var(--blue);font-size:.9rem;overflow-wrap:anywhere}
+
+/* Keep the chooser next to the active address without moving the next field. */
+.compose-field:has([role=combobox]){position:relative}
+.recipient-menu{
+ position:absolute;z-index:3;inset:calc(100% + 2px) 0 auto calc(4.32rem + 12px);
+ max-width:29rem;background:var(--bg);border:1px solid var(--edge);border-radius:13px;
+ box-shadow:0 2px 5px #11182713,0 10px 28px #11182721;overflow:hidden
+}
+.recipient-caption{
+ display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;
+ gap:4px 12px;padding:10px 15px 8px;font-size:.8rem;font-weight:600;
+ line-height:1.3;color:var(--sub);border-bottom:1px solid var(--edge)
+}
+.recipient-caption span{font-weight:400}
+#recipientOptions{overflow:auto;overscroll-behavior:contain;padding:4px;scroll-padding:4px}
+.recipient-option{
+ display:grid;align-content:center;min-height:46px;gap:1px;padding:7px 11px;border-radius:8px;
+ cursor:pointer;touch-action:pan-y;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none
+}
+.recipient-address{color:var(--text);font-size:1rem;line-height:1.35;overflow-wrap:anywhere;font-weight:550}
+.recipient-name{font-size:.88rem;line-height:1.35;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recipient-option[aria-selected=true]{background:var(--sel);outline:1px solid var(--blue);outline-offset:-1px}
+.recipient-option:active{background:var(--sel)}
+@media(hover:hover){
+ .recipient-option[aria-selected=false]:hover{background:var(--soft)}
+}
+@media(max-width:680px){
+ .recipient-menu{left:0;max-width:none}
+ .recipient-caption{padding-inline:12px;font-size:.82rem}
+ .recipient-option{padding:8px;min-height:48px}
+ .recipient-address{font-size:1.033rem}
+ .recipient-name{font-size:.93rem}
+}

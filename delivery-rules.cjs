@@ -1,7 +1,6 @@
 'use strict';
 // Shared by the local and closed-domain delivery stores.
 const policy = require('./public/inbox-policy.js');
-const DAY=86400;
 const options = [...policy.parents, ...policy.subfilters];
 const valid = n => Number.isSafeInteger(n) && n >= 0;
 
@@ -24,15 +23,4 @@ function update(current, category, filterOnly) {
   return options.map(key => selected.has('!' + key) ? '!' + key : key).filter(key => selected.has(key));
 }
 
-function eligible(r,now) {
-  // A broad provider hint cannot turn a bill, a support thread or a manually
-  // filed message into a promotion. Older collectors omit the category fields.
-  if(r.category!==undefined&&(r.category!=='updates'||!['offers','other'].includes(r.subfilter)))return false;
-  return r.routine===true&&(r.categorySource===undefined||r.categorySource==='rules')&&
-    !r.needsReply&&r.subfilter!=='service'&&r.subfilter!=='bills'&&r.old===true&&r.unread===false&&r.flagged===false&&
-    r.important===false&&r.priority===false&&!r.protected&&!r.reason&&
-    Number.isSafeInteger(r.time)&&r.time>0&&r.time<now-30*DAY&&
-    typeof r.header==='string'&&/^[^\s<>@]+@[^\s<>@]+$/.test(r.header);
-}
-
-module.exports={validChange,update,eligible};
+module.exports={validChange,update,eligible:policy.eligible};

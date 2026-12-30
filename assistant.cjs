@@ -47,7 +47,7 @@ function current(snapshot,now) {
     now-snapshot.at>=-60&&now-snapshot.at<360&&
     now-snapshot.indexTime>=-60&&now-snapshot.indexTime<=3600;
 }
-const {eligible}=require('./delivery-rules.cjs');
+const {candidates}=require('./flagging.cjs');
 
 function prompts(rows,brief) {
   const task=brief
@@ -86,17 +86,28 @@ function assistant(file,choices,request=local) {
   }
 
   function tick(snapshot,now) {
-    if(closed||!read.get().cleanup||!current(snapshot,now))return 0;
+    if(closed||!current(snapshot,now))return 0;
+    const flagging=choices.flagging?.().enabled,cleanup=read.get().cleanup;
+    if(!flagging&&!cleanup)return 0;
     const ids=new Set(snapshot.items.map(r=>r.id));
     if(ids.size!==snapshot.items.length)return 0;
-    // Any prior choice, including undo, takes precedence over automated cleanup.
+    // Any prior choice, including undo, takes precedence over automation.
     const touched=new Set(choices.list(ids).map(c=>c.id));
-    for (const mark of snapshot.marks || []) if(mark.state==='unread')touched.add(mark.id);
     if(snapshot.delivery&&!inboxPolicy.valid(snapshot.delivery))return 0;
+    if(flagging){
+      const reviewed=new Set(touched);
+      for(const mark of snapshot.marks||[])reviewed.add(mark.id);
+      for(const {id,reason} of candidates(snapshot,reviewed,now)){
+        choices.flag(id,ids,now,reason);
+        touched.add(id);
+      }
+    }
+    // tick historically returns the number of new cleanup records only.
+    if(!cleanup)return 0;
+    for (const mark of snapshot.marks || []) if(mark.state==='unread')touched.add(mark.id);
     let changed=0;
     for(const r of snapshot.items){
-      if(touched.has(r.id)||!eligible(r,now))continue;
-      if(r.subfilter&&inboxPolicy.setting(r.category+'.'+r.subfilter,snapshot.delivery)===false)continue;
+      if(touched.has(r.id)||!inboxPolicy.cleanup(r,snapshot.delivery,now))continue;
       const patch={id:r.id,rev:0,star:false,later:0,done:true};
       if(choices.set(patch,ids,now,{cleanup:true})===200)changed++;
       if(changed===50)break; // Bound synchronous SQLite work on each timer callback.

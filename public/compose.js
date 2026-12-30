@@ -43,6 +43,8 @@ function compose(initial={},local){
   '<input id="'+key+'" '+(key==='subject'?'':'inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false"')+
   ' autocomplete="off">'+extra+'</div>';
  const confined=data.isolated===true;
+ const preferred=Object.hasOwn(initial,'from')?initial.from:globalThis.outgoingSender?.address(data,view);
+ const senderAddress=preferred&&data.accounts.some(a=>a.address===preferred)?preferred:'';
  const allowedRecipients=confined?data.accounts.map(item=>item.address.toLowerCase()):[];
  const restriction=confined?'<div id="testRecipients">TEST mail stays between these accounts. Use test content only.'+
    '<div>'+allowedRecipients.map(a=>'<button type="button" data-recipient="'+esc(a)+'">'+esc(a)+'</button>').join('')+'</div></div>':'';
@@ -50,6 +52,7 @@ function compose(initial={},local){
   '<button id="review" class="primary" aria-label="Review before sending">Review</button>',
   '<section class="compose-scroll">'+restriction+'<div class="compose-fields">'+
   '<div class="compose-field"><label for="from">From</label><select id="from">'+
+    (senderAddress?'':'<option value="" disabled>Choose sender…</option>')+
     data.accounts.map(a=>'<option>'+esc(a.address)+'</option>').join('')+'</select></div>'+
   field('to','<button id="showCopies" aria-controls="copies" aria-expanded="false">Cc, Bcc</button>')+
   '<div id="copies" hidden>'+field('cc')+field('bcc')+'</div>'+field('subject')+'</div>'+
@@ -68,8 +71,9 @@ function compose(initial={},local){
  const problem=$('saveProblem'),discardChoice=$('discardChoice'),manage=$('manageSender'),threadInfo=$('threadInfo');
  for(const [k,el] of Object.entries(fields)){
    el.value=Array.isArray(initial[k])?initial[k].join(', '):initial[k]||
-     (k==='from'?data.accounts.find(a=>a.id===view)?.address||data.accounts[0].address:'');
+     (k==='from'?senderAddress:'');
  }
+ fields.from.value=senderAddress;
  if(confined)$('testRecipients').onclick=e=>{
   const address=e.target.closest('[data-recipient]')?.dataset.recipient;
   if(!address||fields.to.disabled||fields.to.readOnly||finishing)return;
@@ -85,7 +89,31 @@ function compose(initial={},local){
  }
  if(fields.cc.value||fields.bcc.value)expand();
  copies.onclick=()=>{expand();fields.cc.focus()};
- const account=()=>data?.accounts.find(a=>a.address===fields.from.value);
+ function account(){
+   const address=fields.from.value;
+   const matches=data?.accounts.filter(a=>address&&a.address.toLowerCase()===address.toLowerCase());
+   return matches?.length===1&&matches[0].address===address?matches[0]:null;
+ }
+ let selectedSender=account()?.id;
+ function refreshSender(){
+   if(!active())return;
+   picker?.dismiss();
+   const current=account(),select=fields.from;
+   const address=current&&current.id===selectedSender?current.address:'';
+   const accounts=data?.accounts||[];
+   // A sync can remove an account during editing. Changing the From address
+   // is a separate user action. Keep all draft fields until the user decides.
+   if(!address||accounts.length!==select.options.length||
+       accounts.some((a,i)=>select.options[i].value!==a.address)){
+    select.replaceChildren(...accounts.map(a=>new Option(a.address,a.address)));
+    if(!address){
+     const prompt=new Option('Choose sender…','');
+     prompt.disabled=true;select.prepend(prompt);selectedSender=undefined;
+    }
+    select.value=address;
+   }
+   update();
+ }
  const rich=()=>!!account()&&data.richSenders?.includes(account().id)===true&&
    (!data.senders||data.senders.includes(account().id));
  const target=()=>rich()&&data.items.some(r=>r.id===thread&&r.account===account().id&&r.header&&r.subject&&
@@ -111,10 +139,12 @@ function compose(initial={},local){
  const dirty=()=>fingerprint()!==(saved??empty);
  const active=()=>status.isConnected&&d.open;
  const listeners=new AbortController();
+ const picker=!confined&&typeof recipientPicker!=='undefined'&&typeof validRecipient==='function'?
+   recipientPicker.mount(fields,()=>data,validRecipient,listeners.signal):null;
  const stop=()=>{clearTimeout(timer);listeners.abort()};
  const unsupported=()=>!!files.count&&!rich();
  const outsideRoom=()=>confined&&['to','cc','bcc'].some(key=>read()[key].some(a=>!allowedRecipients.includes(a.toLowerCase())));
- const blocked=()=>outsideRoom()||(unsupported()&&(conflict||initial.from!==fields.from.value||files.items.some(f=>!f.id)));
+ const blocked=()=>!account()||outsideRoom()||(unsupported()&&(conflict||initial.from!==fields.from.value||files.items.some(f=>!f.id)));
  function update(note=''){
    if(!active())return;
    const sender=account(),allowed=rich(),enabled=sender&&data.capabilities?.send&&(!data.senders||data.senders.includes(sender.id));
@@ -122,7 +152,7 @@ function compose(initial={},local){
    files.lock(finishing,allowed);
    for(const option of fields.from.options){
     const a=data?.accounts.find(a=>a.address===option.value);
-    option.disabled=!!files.count&&!data?.richSenders?.includes(a?.id);
+    option.disabled=!a||!!files.count&&!data?.richSenders?.includes(a.id);
    }
    fields.from.disabled=busy;
    dismiss.disabled=busy;copies.disabled=finishing;
@@ -138,6 +168,7 @@ function compose(initial={},local){
     conflict?'Changed on another device. Save your edits as a separate draft.':
     failed?'Not saved. Check your connection and retry.':
     unsupported()?'Choose a sender that supports files or remove the attachments.':
+    !sender?'Choose a From account to save or send.':
     !enabled?'Sending is off for this account.':!allowed?'To attach files, connect this account directly.':'';
  }
  // Snapshot the fields and the exact file objects together. A slow receipt can
@@ -175,9 +206,10 @@ function compose(initial={},local){
    update();
  }
  for(const field of Object.values(fields))field.oninput=changed;
- fields.from.onchange=changed;
+ fields.from.onchange=()=>{selectedSender=account()?.id;changed()};
  detach.onclick=()=>{separate=true;changed()};
  function lock(value){
+   if(value)picker?.dismiss();
    finishing=value;
    for(const el of Object.values(fields))el.disabled=value;
    update();
@@ -189,6 +221,7 @@ function compose(initial={},local){
  $('discard').onclick=()=>{if(!discardChoice.hidden&&!finishing)close()};
  async function finish(action){
    if(finishing||files.busy)return;
+   if(action==='close'&&!account()&&!dirty()&&!conflict&&!failed){close();return}
    if(action==='close'&&(conflict||failed||blocked())){
      discardChoice.hidden=false;$('keepEditing').focus();return;
    }
@@ -215,7 +248,7 @@ function compose(initial={},local){
      const receipt=await api('review',{id,rev});
      if(!active())return;
      const draft={...read(),id,rev,attachments:files.items};
-     if(!receiptMatches(receipt,draft))throw Error('receipt');
+     if(!receiptMatches(receipt,draft)||!canReviewSender(draft,selectedSender))throw Error('receipt');
      stop();reviewSend(receipt,{...draft,attachments:receipt.body.attachments||[]},files.items);
    }catch(e){
      conflict=e.message==='409';
@@ -230,6 +263,7 @@ function compose(initial={},local){
  dismiss.onclick=()=>finish('close');
  d.oncancel=e=>{
    e.preventDefault();
+   if(picker?.dismiss())return;
    if(!discardChoice.hidden)return $('keepEditing').click();
    if(!files.cancel())finish('close');
  };
@@ -242,6 +276,7 @@ function compose(initial={},local){
  });
  const preserve=()=>{background=true;if(!finishing&&!conflict&&!failed)flush()};
  listen(document,'visibilitychange',()=>{if(document.hidden)preserve();else{background=false;update()}});
+ listen(document,'dayfold-inbox',refreshSender);
  listen(window,'pagehide',preserve);
  listen(window,'beforeunload',e=>{
    if(dirty()||pending||files.busy){preserve();e.preventDefault();e.returnValue=true}
@@ -249,6 +284,11 @@ function compose(initial={},local){
  listen(d,'close',()=>{if(!active()){preserve();stop()}});
  update();
  $(initial.to?.length?'text':'to').focus();
+}
+function canReviewSender(draft,id){
+ const allowed=globalThis.outgoingSender?.options(data)||[];
+ return allowed.some(a=>a.id===id&&a.address===draft.from)&&
+  (!(draft.replyId||draft.attachments?.length)||data.richSenders?.includes(id));
 }
 function reviewSend(receipt,draft,local){
  const {body,token}=receipt;
@@ -261,24 +301,50 @@ function reviewSend(receipt,draft,local){
   '<h3 class="review-subject" dir="auto">'+esc(body.subject)+'</h3>'+
   '<div id="attachedFiles"></div><div id="fileStatus" role="status"></div>'+
   '<div class="review-body" dir="auto">'+esc(body.text)+'</div></section>'+
-  '<div class="compose-foot"><span>'+(data.isolated?'TEST delivery stays in this workspace.':'Check recipients and content before sending.')+'</span>'+
+  '<div class="compose-foot"><span id="reviewStatus" role="status">'+(data.isolated?'TEST delivery stays in this workspace.':'Check recipients and content before sending.')+'</span>'+
   '<button id="confirm" class="primary">Send now</button></div>');
  composeFiles.review(body.attachments||[],draft);
- $('dismiss').textContent='Keep draft';$('edit').onclick=e=>{if(e.detail<2)compose(draft,local)};
+ const identity=data.accounts.find(a=>a.address===draft.from)?.id,confirm=$('confirm');
+ const isolated=data.isolated===true;
+ const stop=()=>{
+   document.removeEventListener('dayfold-inbox',refresh);
+   d.removeEventListener('close',retire);
+ };
+ function retire(){
+   // A queued close from the previous editor can arrive after this sheet opens.
+   if(!d.open||!confirm.isConnected)stop();
+ }
+ function refresh(){
+   if(!confirm.isConnected||!d.open){stop();return}
+   if(!canReviewSender(draft,identity)){
+     confirm.disabled=true;
+     $('reviewStatus').textContent='Account changed. Edit the draft and review it again.';
+     stop();
+   }
+ }
+ document.addEventListener('dayfold-inbox',refresh);
+ d.addEventListener('close',retire);
+ $('dismiss').textContent='Keep draft';$('edit').onclick=e=>{
+  if(e.detail>=2)return;
+  if(!data)return notice('Check your connection. The draft is saved.');
+  stop();compose(draft,local);
+ };
  $('confirm').onclick=async event=>{
-   if(!event.isTrusted||$('confirm').disabled)return;
+   refresh();
+   if(!event.isTrusted||confirm.disabled)return;
+   stop();
    for(const el of d.querySelectorAll('button'))el.disabled=true;
    d.oncancel=e=>e.preventDefault();$('confirm').textContent='Submitting…';
    let state='unknown';
    try{state=(await api('submit',{token,confirm:'send-once'})).state}
    catch(e){if(e.message==='409')state='held'}
    if(state==='accepted'){
-    d.close();notice(data.isolated?'Delivered to the TEST mailbox':'Accepted for delivery');
-    if(data.isolated)load(true);
+    d.close();notice(isolated?'Delivered to the TEST mailbox':'Accepted for delivery');
+    if(isolated)load(true);
     return;
    }
    modal('Check before retrying','<p>'+(state==='held'?'This approval expired, changed, or matches a recent submission. ':'Delivery is unconfirmed. ')+
-     (data.isolated?'Check the receiving TEST inbox and Drafts. ':'Check Sent and Outbox in your mail account. ')+
+     (isolated?'Check the receiving TEST inbox and Drafts. ':'Check Sent and Outbox in your mail account. ')+
      'Dayfold won’t retry.</p>');
  };
  $('edit').focus();

@@ -66,6 +66,24 @@ const inboxPolicy = (() => {
     return !filterOnly(row, prefs);
   }
 
-  return Object.freeze({filterOnly, keepInInbox, setting, selected, valid, parents, subfilters});
+  function eligible(r,now) {
+    if(!r||!Number.isSafeInteger(now)||now<=0)return false;
+    // A broad provider hint cannot turn a bill, a support thread or a manually
+    // filed message into a promotion. Older collectors omit the category fields.
+    if(r.category!==undefined&&(r.category!=='updates'||!['offers','other'].includes(r.subfilter)))return false;
+    return r.routine===true&&(r.categorySource===undefined||r.categorySource==='rules')&&
+      !r.needsReply&&r.subfilter!=='service'&&r.subfilter!=='bills'&&r.old===true&&r.unread===false&&r.flagged===false&&
+      r.important===false&&r.priority===false&&!r.protected&&!r.reason&&
+      Number.isSafeInteger(r.time)&&r.time>0&&r.time<now-30*86400&&
+      typeof r.header==='string'&&/^[^\s<>@]+@[^\s<>@]+$/.test(r.header);
+  }
+  function cleanup(row,prefs,now) {
+    if(!row||(row.rev??0)!==0||row.keep||row.done||row.star||(row.later??0)!==0||row.markState==='unread')return false;
+    if(prefs&&!valid(prefs))return false;
+    if(row.subfilter&&setting(row.category+'.'+row.subfilter,prefs)===false)return false;
+    return row.providerUnread!==true&&eligible(row,now);
+  }
+
+  return Object.freeze({eligible, cleanup, filterOnly, keepInInbox, setting, selected, valid, parents, subfilters});
 })();
 if (typeof module === 'object' && module?.exports) module.exports = inboxPolicy;

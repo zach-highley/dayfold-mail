@@ -93,6 +93,8 @@ h1{font-size:1.533rem;font-weight:650;letter-spacing:-.75px}
 .unread .subj{font-weight:550}
 .snippet{font-size:0.867rem;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
 .source-line{margin-top:5px;font-size:0.733rem;color:var(--hint)}
+.row-account{font-weight:400}
+.row-account::before{content:" · "}
 .pinned svg{width:14px;height:14px;color:var(--flag);fill:currentColor}
 .group{font-weight:600;font-size:0.8rem;padding:7px 12px;color:var(--sub)}
 article{container-type:inline-size}
@@ -142,6 +144,7 @@ button.primary{background:var(--blue);color:var(--bg);font-weight:600;justify-co
 .category-item svg:last-child:not(:first-child){margin-left:auto}
 #find{padding:11px;background:var(--soft);border-radius:9px;margin-bottom:8px}
 #results{max-height:min(50dvh,380px);overflow:auto}
+#results [data-command]{overflow-wrap:anywhere;text-align:left}
 #categoryStatus:empty{display:none}
 #menu,#back,#closeMenu,#shade{display:none}
 .test-watermark{font:600 0.667rem system-ui;letter-spacing:1px;color:var(--sub)}

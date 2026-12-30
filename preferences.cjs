@@ -1,5 +1,6 @@
 'use strict';
 const {DatabaseSync} = require('node:sqlite');
+const outgoingSender = require('./public/sender.js');
 
 const ok = value => ({status:200, value});
 const validTime = n => Number.isSafeInteger(n) && n >= 0;
@@ -18,6 +19,13 @@ function preferences(file) {
       seasonal INTEGER NOT NULL CHECK(seasonal IN (0,1)),
       mark_opened INTEGER NOT NULL CHECK(mark_opened IN (0,1))
     );
+    CREATE TABLE IF NOT EXISTS sender_history(
+      revision INTEGER PRIMARY KEY CHECK(revision>0), at INTEGER NOT NULL,
+      account TEXT NOT NULL CHECK(length(account)<=32 AND account NOT GLOB '*[^a-zA-Z0-9_-]*')
+    );
+    CREATE TRIGGER IF NOT EXISTS sender_next BEFORE INSERT ON sender_history
+      WHEN NEW.revision != (SELECT coalesce(max(revision),0)+1 FROM sender_history)
+      BEGIN SELECT RAISE(ABORT,'sender history is append-only'); END;
     CREATE TABLE IF NOT EXISTS mark_history(
       entry INTEGER PRIMARY KEY CHECK(entry > 0),
       id TEXT NOT NULL CHECK(length(id)=32 AND id NOT GLOB '*[^0-9a-f]*'),
@@ -34,16 +42,19 @@ function preferences(file) {
         OR NEW.rev != (SELECT coalesce(max(rev),0)+1 FROM mark_history WHERE id=NEW.id)
       BEGIN SELECT RAISE(ABORT,'mark history is append-only'); END;
   `);
-  for (const table of ['preference_history','mark_history']) {
+  for (const table of ['preference_history','mark_history','sender_history']) {
     for (const action of ['DELETE','UPDATE']) {
       db.exec(`CREATE TRIGGER IF NOT EXISTS ${table}_no_${action} BEFORE ${action} ON ${table}
         BEGIN SELECT RAISE(ABORT,'history is append-only'); END;`);
     }
   }
 
-  // Both revision counters are independent. The aggregate only invalidates cached snapshots.
+  // Revision counters are independent. The aggregate only invalidates cached snapshots.
   const version = db.prepare(`SELECT (SELECT coalesce(max(revision),0) FROM preference_history)
+    + (SELECT coalesce(max(revision),0) FROM sender_history)
     + (SELECT coalesce(max(entry),0) FROM mark_history) AS value`);
+  const sender = db.prepare('SELECT revision,account FROM sender_history ORDER BY revision DESC LIMIT 1');
+  const saveSender = db.prepare('INSERT INTO sender_history(revision,at,account) VALUES(?,?,?)');
   const latest = db.prepare('SELECT revision,seasonal,mark_opened FROM preference_history ORDER BY revision DESC LIMIT 1');
   const save = db.prepare('INSERT INTO preference_history(revision,at,seasonal,mark_opened) VALUES(?,?,?,?)');
   const prior = db.prepare('SELECT rev,state FROM mark_history WHERE id=? ORDER BY rev DESC LIMIT 1');
@@ -85,6 +96,20 @@ function preferences(file) {
     });
   }
 
+  function senderPreference() {
+    return {...(sender.get() || {revision:0,account:''})};
+  }
+
+  function changeSender(input, snapshot, now) {
+    if (!validTime(now) || !outgoingSender.valid(input,snapshot)) return {status:400};
+    return transaction(() => {
+      const before = senderPreference();
+      if (before.revision !== input.revision) return {status:409};
+      if (before.account !== input.account) saveSender.run(input.revision+1,now,input.account);
+      return ok(senderPreference());
+    });
+  }
+
   function mark(input, ids, now) {
     const automatic = !!input && Object.hasOwn(input, 'automatic');
     if (!fields(input, automatic ? ['id','rev','state','automatic'] : ['id','rev','state']) ||
@@ -109,7 +134,8 @@ function preferences(file) {
     return current.all(JSON.stringify([...ids].filter(messageID))).map(row => ({...row}));
   }
 
-  return {read, change, marks, mark, version:() => version.get().value, close:() => db.close()};
+  return {read, change, marks, mark, senderPreference, changeSender,
+    version:() => version.get().value, close:() => db.close()};
 }
 
 module.exports = {preferences};

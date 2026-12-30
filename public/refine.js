@@ -68,15 +68,20 @@ const refine = (() => {
   return {rows:tab==='All'?base:base.filter(row=>select(row)===tab),html};
  }
 
+ const reasons=Object.freeze({security:'account risk',payment:'payment problem',travel:'travel change',deadline:'deadline'});
+ function automatic(row){
+  if(!row.star||!Object.hasOwn(reasons,row.autoFlag))return '';
+  return 'Auto-flagged · '+reasons[row.autoFlag];
+ }
  function status(row){
   if(row.done)return 'Archived';
   if(row.later)return due(row)?'Returned':'Reminder · '+full(row.later);
   if(isFiltered(row))return 'Filter only';
-  return '';
+  return automatic(row);
  }
  function label(row){
   const which=display(row);
-  const prefix=row.done?'Archived':row.later?(due(row)?'Returned':'Reminder'):row.needsReply?'Needs a reply':'';
+  const prefix=row.done?'Archived':row.later?(due(row)?'Returned':'Reminder'):automatic(row)||(row.needsReply?'Needs a reply':'');
   return [prefix,which].filter(Boolean).join(' · ');
  }
  async function replyState(row,state,undo=true){
@@ -95,5 +100,5 @@ const refine = (() => {
   finally{busy=false;lastVersion='';await load(true)}
  }
  function editReply(row){return replyState(row,row.needsReply?'cleared':'open')}
- return {options,settings,tabs,keep,isFiltered,action,status,label,editReply,replyState};
+ return {options,settings,tabs,keep,isFiltered,action,status,label,editReply,replyState,automatic};
 })();

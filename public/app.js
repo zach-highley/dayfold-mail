@@ -91,7 +91,7 @@ function updateStatus(){
  $('warning').hidden=!stale;
  $('warning').textContent='Saved view · Snapshot '+full(data.at)+' · Source '+full(data.indexTime);
  $('sync').innerHTML=icon('refresh')+(stale?'Saved view · Retry':age<1?'Synced just now':'Synced '+(age<60?age+'m':Math.floor(age/60)+'h')+' ago');
- $('sync').title='Last snapshot '+full(data.at)+'. Refresh view';
+ $('sync').title='Last snapshot '+full(data.at)+'. Refresh from Dayfold';
 }
 function render(reset=false){
  if(!data)return;
@@ -103,12 +103,13 @@ function render(reset=false){
  if(priorView)document.querySelector('[data-view="'+CSS.escape(priorView)+'"]')?.focus({preventScroll:true});
  const query=$('search').value.toLowerCase().trim();
  const matches=compileQuery(query,{flagged:pinned,focus,due,inbox:r=>match(r,'inbox'),later:r=>match(r,'clock'),
+  cleanup:r=>inboxPolicy.cleanup(r,data.delivery,now()),
   address:r=>data.accounts.find(a=>a.id===r.account).address});
  const matching=all.filter(r=>query?matches(r):match(r,view));
  const base=onlyUnread?matching.filter(r=>r.unread):matching;
  const routine=view==='old'&&!query;
  const refined=refine.tabs(base,!query&&view.startsWith('cat-')?view.slice(4):'',matching);
- rows=routine&&tab==='Routine only'?base.filter(r=>r.routine):refined.rows;
+ rows=routine&&tab==='Routine only'?base.filter(r=>inboxPolicy.cleanup(r,data.delivery,now())):refined.rows;
  if(view==='clock'&&!query)rows.sort((a,b)=>a.later-b.later);
  else if(!query)rows.sort((a,b)=>+due(b)-+due(a)||b.time-a.time);
  $('tabs').innerHTML=refined.html+(routine?'<button data-tab="Routine only" aria-pressed="'+(tab==='Routine only')+'">Routine only</button>':'')+
@@ -137,6 +138,8 @@ function render(reset=false){
 function drawList(){
  const list=$('rows'),top=list.scrollTop,focused=list.contains(document.activeElement);
  let html='',last='';
+ const mixed=data.accounts.length>1&&($('search').value.trim()||!data.accounts.some(a=>a.id===view));
+ const accountById=new Map(data.accounts.map(a=>[a.id,a.address]));
  for(const r of rows.slice(0,limit)){
   const group=due(r)?'Returned':view==='clock'?'Scheduled':today(r.time)?'Today':fmt(r.time,{month:'long',year:'numeric'});
   if(group!==last){html+='<div class="group">'+esc(group)+'</div>';last=group}
@@ -147,10 +150,11 @@ function drawList(){
     focus(r)?'<span class="attention" title="'+esc(explain(r))+'" aria-label="Needs attention">'+icon('attention')+'</span>':'')+
    '<span class="time">'+esc(when(view==='clock'?r.later:r.time))+'</span></span>'+
    '<span class="subj">'+esc(r.subject||'(No subject)')+'</span><span class="snippet">'+esc(compactSnippet(r.snippet||r.sender))+'</span>'+
-   '<span class="source-line">'+esc(refine.label(r))+'</span></span></button>';
+   '<span class="source-line">'+esc(refine.label(r))+
+   (mixed?'<bdi class="row-account">'+esc(accountById.get(r.account))+'</bdi>':'')+'</span></span></button>';
  }
  if(!rows.length)html='<div class="empty">'+icon('inbox')+(onlyUnread?'No unread messages here.':
-  view==='old'&&tab==='Routine only'?'No messages qualify for cleanup.':'No messages in this view.')+'</div>';
+  view==='old'&&tab==='Routine only'?'No read promotions qualify. Flags, reminders and uncertain mail stay put.':'No messages in this view.')+'</div>';
  list.innerHTML=html;list.scrollTop=top;
  if(focused)list.querySelector('.selected')?.focus({preventScroll:true});
 }
@@ -168,6 +172,7 @@ function read(){
  archive.innerHTML=icon(r.done?'inbox':'archive');
  $('star').setAttribute('aria-pressed',pinned(r));
  $('star').title=r.flagged?'Flagged in your mailbox':r.star?'Remove flag (F)':'Flag (F)';
+ if(refine.automatic(r))$('star').title+=' · '+refine.automatic(r);
  $('star').setAttribute('aria-label',$('star').title);
  const n=data.accounts.findIndex(a=>a.id===r.account),category=categoryFor(r);
  const state=refine.status(r);
@@ -233,6 +238,7 @@ async function change(r,patch,msg,undo=true){
     body:JSON.stringify({id:r.id,rev:r.rev,...update})});
   if(!res.ok)throw Error(res.status);
   const i=rows.indexOf(r);Object.assign(r,update,{rev:r.rev+1});
+  if(!r.star)delete r.autoFlag;
   const advance=selected===r.id&&!before.done&&update.done;
   if(advance){
    const next=rows.slice(i+1).find(row=>!row.done)||rows.slice(0,i).reverse().find(row=>!row.done);
@@ -272,12 +278,14 @@ function pin(){
 function done(r=current()){if(r)change(r,{done:!r.done,later:0,keep:r.done||r.keep},r.done?'Moved to Inbox':'Archived in Dayfold')}
 function clearInbox(setup=false){
  reading.intent('');message=null;data=null;all=[];rows=[];selected='';lastVersion='';failed=true;
+ document.dispatchEvent(new Event('dayfold-inbox'));
  document.body.classList.remove('reading');
  const main=document.querySelector('main');
  main.classList.toggle('setup',setup);
  $('toast').hidden=true;
  for(const id of ['views','secondary','filters','accounts','reader','tabs','count','accountCount'])$(id).replaceChildren();
- for(const key of ['reply','replyAll','forward','prev','next','more','archive','star','compose','unread','today','drafts','search'])$(key).disabled=true;
+ for(const key of ['reply','replyAll','forward','prev','next','more','archive','star','compose','unread','today','drafts','search','commands'])$(key).disabled=true;
+ $('sync').disabled=setup;
  $('warning').hidden=setup;$('warning').textContent=setup?'':'No current snapshot';
  $('sync').textContent='Try again';$('sync').removeAttribute('title');
  if(!setup){
@@ -320,10 +328,12 @@ async function load(force=false){
   all=data.items.map(r=>{
     const c=choices.get(r.id)||{};
     return {...reading.merge(r,marks.get(r.id)),keep:c.keep??!!c.rev,done:!!c.done,star:!!c.star,later:c.later||0,rev:c.rev||0,
+      autoFlag:c.star?c.autoFlag:'',
       search:[r.name,r.sender,r.subject,r.snippet,data.accounts.find(a=>a.id===r.account).address].join(' ').toLowerCase()}
   });
   document.querySelector('main').classList.remove('setup');
-  for(const key of ['compose','unread','today','drafts','search'])$(key).disabled=false;
+  document.dispatchEvent(new Event('dayfold-inbox'));
+  for(const key of ['compose','unread','today','drafts','search','commands','sync'])$(key).disabled=false;
   render();
   if(globalThis.dayfoldAI)Promise.resolve().then(()=>dayfoldAI.onSync()).catch(()=>{});
   if(old===selected)$('reader').scrollTop=scroll;
@@ -348,7 +358,7 @@ $('unread').onclick=()=>{onlyUnread=!onlyUnread;render(true)};
 $('menu').onclick=()=>{reading.intent('');document.body.classList.add('drawer');$('closeMenu').focus()};
 $('closeMenu').onclick=$('shade').onclick=()=>{document.body.classList.remove('drawer');$('menu').focus()};
 $('search').oninput=()=>render(true);
-$('sync').onclick=()=>load(true);
+$('sync').onclick=()=>{load(true);if(globalThis.dayfoldAI)refreshAssistance()};
 $('back').onclick=()=>{reading.intent('');document.body.classList.remove('reading');document.querySelector('.row.selected')?.focus({preventScroll:true})};
 $('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);
 $('star').onclick=pin;
@@ -380,7 +390,7 @@ $('more').onclick=()=>{
 document.addEventListener('keydown',e=>{
  if($('dialog').open||e.altKey||e.isComposing)return;
  if(e.key===','&&(e.metaKey||e.ctrlKey)){e.preventDefault();openSettings();return}
- if($('connectAccount'))return;
+ if(!data||$('connectAccount'))return;
  const k=e.key.toLowerCase();
  if(k==='escape'){
   if(document.body.classList.contains('drawer'))return $('closeMenu').click();
@@ -429,5 +439,8 @@ $('rows').addEventListener('touchend',e=>{
 },{passive:false});
 matchMedia('(max-width:740px)').addEventListener('change',()=>{if(data)read()});
 window.addEventListener('blur',()=>reading.intent(''));
-document.addEventListener('visibilitychange',()=>{if(document.hidden)reading.intent('');else load(true)});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)reading.intent('');
+ else{load(true);if(globalThis.dayfoldAI)refreshAssistance()}
+});
 setInterval(()=>load(),15000);

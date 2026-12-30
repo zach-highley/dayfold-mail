@@ -34,6 +34,10 @@ Keep the terminal open. To stop the server, press Control+C. The included server
 
 A filter can include a message you archived. Flagging it there keeps it in Archive. Use **Move to Inbox** when you want it back. Changes and refreshes preserve your position in an open message while its source and permissions stay the same.
 
+**Automatic flags** start on. A rule on your server can flag a recent account risk, failed or overdue payment, travel disruption or request with a short deadline. It checks English subjects and previews from the past seven days. Relative deadlines use elapsed time. A flag can be wrong and never verifies a sender. The provider’s Important label alone cannot add one. Press **F** to clear a Dayfold flag. Your choice sticks. For provider flags, use your original mailbox.
+
+Open **Settings → Inbox & filters** to review automatic flags or turn off new ones. Existing flags remain. Search for `is:auto-flagged` to see them across categories. In **30+ Days**, **Routine only** shows current cleanup candidates. It can be empty even when there is plenty of older mail.
+
 A message belongs to one main filter. **Needs a Reply** and **Flagged** work across all filters. Change a category beneath the subject or use **More** to add a request, mark one answered or return to automatic detection. Corrections sync across your devices. English rules use the available sender, subject and preview. Predictions may miss a request or a trip.
 
 | Filter | What lands here |
@@ -78,6 +82,10 @@ Opening a message preserves its provider read status. Dayfold marks it read afte
 
 Reply All needs a complete set of visible recipients and excludes your own addresses. Direct accounts that allow sending support up to five files totaling 8 MiB. The final review shows the recipients, body and files. A reply can request threading when the original message and sender still match. A forward starts as text without files. Attach anything you want to include.
 
+In **All Inboxes**, new messages start from the first account that allows sending. Choose a different default in **Settings → Mail accounts**. The choice syncs across devices. A mailbox you open takes precedence. Replies and forwards start with the account that received the original. A disconnected sender requires a deliberate choice. An interrupted send review needs a fresh check.
+
+Type part of a name or address in To, Cc or Bcc. Dayfold searches the accounts and senders already available in this Inbox on this device. It skips recipients already included in any field. Check the full address, then click, tap or use the arrow keys and Return. No address book upload or external lookup is involved. To switch inboxes, press **⌘K** and type an account address.
+
 Dayfold currently syncs the provider Inbox. Drafts and Archive are local to Dayfold. Provider Sent, Drafts and Archive folders are outside this release. Keep provider access available.
 
 ## Settings
@@ -105,6 +113,9 @@ ENGINE=webkit node test-accounts-ui.cjs
 ENGINE=webkit node test-reader-ui.cjs
 ENGINE=webkit node test-reading-ui.cjs
 ENGINE=webkit node test-filter-ui.cjs
+ENGINE=webkit node test-flag-ui.cjs
+ENGINE=webkit node test-recipients-ui.cjs
+ENGINE=webkit node test-sender-ui.cjs
 ```
 
 The [Apple test guide](apple/README.md) also describes an optional synthetic on-device model check.

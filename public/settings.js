@@ -24,10 +24,14 @@ async function restoreAppearance(){
  applyAppearance();return true;
 }
 restoreAppearance();
+let statusQuery=0;
 async function deviceStatus(){
  if(!globalThis.dayfoldAI)return;
- try{nativeAI=await deadline(dayfoldAI.status())}
- catch{nativeAI={available:false,enabled:false,reason:'Apple Intelligence is unavailable on this device.'}}
+ const request=++statusQuery;
+ try{
+  const next=await deadline(dayfoldAI.status());
+  if(request===statusQuery)nativeAI=next;
+ }catch{if(request===statusQuery)nativeAI={available:false,enabled:false,reason:'Apple Intelligence is unavailable on this device.'}}
 }
 async function refreshAssistance(){
  await deviceStatus();
@@ -35,7 +39,7 @@ async function refreshAssistance(){
   const initial=preferences;
   try{const result=await deadline(api('preferences'));if(initial===preferences)preferences=result}catch{}
  }
- if($('suggest'))$('suggest').hidden=!canAssist();
+ if($('suggest'))$('suggest').hidden=!canAssist()||!$('suggest').onclick;
 }
 
 const panels={
@@ -176,9 +180,11 @@ function openSettings(initial){
  else sidebar.querySelector('[aria-current]')?.focus();
 }
 
-async function accountPage({content,error,live}){
+async function accountPage({content,error,live,commit}){
  content.innerHTML='<div class="account-mount"></div>';
  const mount=content.firstChild;
+ if(data?.senderPreference&&globalThis.outgoingSender&&typeof mailSettings!=='undefined')
+   mailSettings.sender(content,commit,live);
  if(globalThis.dayfoldAppearance?.openServerSettings){
   content.insertAdjacentHTML('afterbegin',group('<button id="serverSettings" class="pref-row">Server settings'+icon('left')+'</button>'));
   $('serverSettings').onclick=async()=>{
@@ -260,7 +266,7 @@ function serverToggle(el,field,commit){
    if(settings[field]!==value)preferences=await deadline(api('settings',{ai:!!settings.ai,cleanup:!!settings.cleanup,[field]:value}));
    else preferences=settings;
    if(preferences[field]!==value)throw Error();
-   if($('suggest'))$('suggest').hidden=!canAssist();
+   if($('suggest'))$('suggest').hidden=!canAssist()||!$('suggest').onclick;
   });
   el.checked=!!preferences[field];el.disabled=false;
   if(keyboard)el.focus({preventScroll:true});
@@ -289,8 +295,10 @@ async function inboxPage({content,commit,go,live}){
   if(data&&fresh.revision!==data.delivery?.revision){data.delivery=fresh;lastVersion='';render()}
  }
  content.innerHTML=heading('Show in Inbox')+refine.settings()+
+  '<p id="filterImpact" class="pref-caption" role="status"></p>'+
   caption('Filter only leaves mail in its filter and search. Flags, important messages, requests, bills, account alerts, reminders and uncertain mail stay in Inbox until you archive them.')+
   '<button id="undoDelivery" hidden>Undo last filter change</button>'+
+  (data?.flagging&&typeof mailSettings!=='undefined'?mailSettings.flags():'')+
   (options?heading('Reading')+group(toggle('markOpened','Mark opened mail as read',options.markOpened))+
    caption('Only after you open a message in Dayfold. Changes sync across your devices and leave your original mailbox alone.'):'')+
   heading('Older mail')+group(toggle('clean','Automatic cleanup',preferences.cleanup)+
@@ -309,6 +317,7 @@ async function inboxPage({content,commit,go,live}){
    }else el.value=setting?'filter':'keep';
   }
   $('undoDelivery').hidden=!delivery?.revision;
+  if(typeof mailSettings!=='undefined')mailSettings.impact(delivery);
  }
  async function write(fields){
   const revision=delivery.revision;
@@ -327,6 +336,7 @@ async function inboxPage({content,commit,go,live}){
  update();
  for(const el of selects)el.onchange=()=>write({category:el.dataset.delivery,filterOnly:el.value==='default'?null:el.value==='filter'});
  $('undoDelivery').onclick=()=>write({undo:true});
+ if($('autoFlags'))mailSettings.bindFlags(commit,live);
  displayToggle(options,'markOpened',commit,live);
  serverToggle($('clean'),'cleanup',commit);
  $('history').onclick=()=>go('history',true);
@@ -377,9 +387,11 @@ async function privacyPage({content,commit,live,error}){
   const el=e.target,value=el.checked,keyboard=el.matches(':focus-visible');
   el.disabled=true;
   await commit(async()=>{
+   ++statusQuery;
    nativeAI=await dayfoldAI.enable(value);
+   ++statusQuery;
    if(nativeAI.enabled!==value)throw Error();
-   if($('suggest'))$('suggest').hidden=!canAssist();
+   if($('suggest'))$('suggest').hidden=!canAssist()||!$('suggest').onclick;
    if(value)Promise.resolve().then(()=>dayfoldAI.onSync()).catch(()=>{});
   });
   el.checked=nativeAI.enabled;el.disabled=!nativeAI.available&&!nativeAI.enabled;
@@ -393,7 +405,7 @@ function shortcutPage({content}){
  content.innerHTML=heading('Navigation')+list({'Commands':mod+' K','Settings':mod+' ,','Search':'/','Next or previous':'J K','Shortcuts':'?'})+
   heading('Messages')+list({'Compose':'C','Reply':'R','Reply All':'Shift R','Forward':'Shift F','Flag':'F','Read or unread':'U','Change category':'L','Remind me later':'H','Archive':'E Delete'})+
   caption('Swipe a row right to flag or left for more actions. Change provider flags in your original mailbox.')+
-  heading('Search')+caption('Combine filters with spaces. Try is:flagged, is:reply, category:warm, kind:receipts, trip:london, is:archived or after:2026-01-01.');
+  heading('Search')+caption('Combine filters with spaces. Try is:flagged, is:auto-flagged, is:reply, category:warm, kind:receipts, trip:london, is:archived or after:2026-01-01.');
 }
 function help(){openSettings('shortcuts')}
 function openConnectionsSettings(){openSettings('accounts')}

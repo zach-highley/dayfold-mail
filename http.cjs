@@ -6,7 +6,7 @@ const fileTypes = {
   '/': 'text/html', '/icon.svg': 'image/svg+xml', '/icon.png': 'image/png',
   '/manifest.webmanifest': 'application/manifest+json'
 };
-for (const code of ['search', 'inbox-policy', 'refine', 'app', 'reading', 'seasons', 'reader', 'client', 'compose-files', 'compose', 'accounts', 'ondevice', 'settings'])
+for (const code of ['search', 'inbox-policy', 'refine', 'app', 'reading', 'seasons', 'reader', 'client', 'compose-files', 'recipients', 'sender', 'compose', 'accounts', 'ondevice', 'mail-settings', 'settings'])
   fileTypes['/' + code + '.js'] = 'text/javascript';
 for (const style of ['style', 'terminal', 'paper', 'accounts', 'settings', 'compose', 'filters', 'seasons', 'reader'])
   fileTypes['/' + style + '.css'] = 'text/css';
@@ -76,6 +76,7 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, de
         const items = (filters ? filters.annotate(snapshot) : snapshot).items;
         return json({items, at, indexTime, accounts, version, senders, richSenders,
           display: display?.read(), marks:display?.marks(ids),
+          flagging: choices.flagging?.(), senderPreference: display?.senderPreference?.(),
           delivery: delivery?.read(), capabilities: mail?.capabilities, choices: choices.list(ids)});
       }
       if (req.method !== 'POST' || !req.url.startsWith('/api/')) return end(404);
@@ -84,8 +85,10 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, de
       const client = mail && clientActions.has(action);
       const view = display && ['display','mark'].includes(action);
       const placement = delivery && action === 'delivery';
+      const preference = (action === 'flagging' && choices.flagging) ||
+        (action === 'senderPreference' && display?.senderPreference);
       const filter = filters && ['category', 'prediction', 'replyState'].includes(action);
-      if (!agent && !client && !filter && !view && !placement && !operations.has(action) && !['choice', 'undo'].includes(action))
+      if (!agent && !client && !filter && !view && !placement && !preference && !operations.has(action) && !['choice', 'undo'].includes(action))
         return end(404);
       if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return end(403);
       const limit = action === 'save' ? 12400000 : action === 'googleClient' ? 32768 : operations.has(action) ? 4096 : 1024;
@@ -101,6 +104,14 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, de
       }
       const {snapshot} = current();
       if (Date.now() / 1000 - snapshot.at > 3600) return end(503);
+      if (preference) {
+        if (payload && typeof payload === 'object' && !Array.isArray(payload) && !Object.keys(payload).length)
+          return json(preference());
+        const now = Math.floor(Date.now()/1000);
+        const result = action === 'flagging' ? choices.changeFlagging(payload,now) :
+          display.changeSender(payload,{...snapshot,capabilities:mail?.capabilities},now);
+        return json(result.value ?? {}, result.status);
+      }
       if (view) {
         if (action === 'display' && payload && !Array.isArray(payload) &&
             typeof payload === 'object' && !Object.keys(payload).length) return json(display.read());

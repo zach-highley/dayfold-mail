@@ -31,10 +31,11 @@ function explain(r){
  if(refine.isFiltered(r))return 'Your filter sends this message past Inbox.';
  if(r.later&&!due(r)&&!pinned(r))return 'This message is in Later until '+full(r.later)+'.';
  if(due(r))return 'Your reminder is due.';
+ if(refine.automatic(r))return refine.automatic(r)+'. Check the sender before taking action.';
  if(r.needsReply)return r.replyState==='open'?'You marked this as needing a reply.':'The preview appears to ask for a reply. Check the thread before answering.';
  if(r.flagged)return 'Flagged in the original mailbox.';
  if(r.star)return 'Flagged in Dayfold.';
- if(r.routine)return 'Read, over 30 days old and matched a routine message pattern.';
+ if(inboxPolicy.cleanup(r,data?.delivery,now()))return 'Read promotion over 30 days old. Eligible for Dayfold cleanup.';
  if(r.priority)return (reasons[r.reason]||'Attention')+' signal in the sender, subject or preview.';
  return r.important?'Marked important by your provider.':'Kept in your inbox for review.';
 }
@@ -210,7 +211,9 @@ function openItem(id){
 function todayBrief(){
  if(!data)return;
  const inbox=all.filter(r=>match(r,'inbox')),recent=inbox.filter(r=>r.time>now()-86400);
- const groups=[['Needs a reply',inbox.filter(r=>r.needsReply)],['Returned',inbox.filter(r=>due(r)&&!r.needsReply)],['Needs attention',inbox.filter(r=>focus(r)&&!due(r)&&!r.needsReply)],['Routine · 30 days or older',inbox.filter(r=>r.routine)]];
+ const groups=[['Needs a reply',inbox.filter(r=>r.needsReply)],['Returned',inbox.filter(r=>due(r)&&!r.needsReply)],
+  ['Needs attention',inbox.filter(r=>focus(r)&&!due(r)&&!r.needsReply)],
+  ['Eligible for cleanup',inbox.filter(r=>inboxPolicy.cleanup(r,data.delivery,now()))]];
  const summary=groups.filter(([,items])=>items.length).map(([title,items])=>{
   const buttons=items.slice(0,6).map(r=>{
    const label=due(r)?'Due':pinned(r)?'Flagged':r.needsReply?'Needs reply':reasons[r.reason]||'Review';
@@ -242,9 +245,12 @@ function startSearch(){
  document.body.className='';$('search').focus();$('search').select();
 }
 function commands(){
+ if(!data||$('commands').disabled)return;
  const actions=[['Compose','C',()=>compose()],['Search all','/',startSearch],['Daily Brief','',todayBrief],
   ['Drafts','',drafts],...Object.entries(views).map(([k,v])=>[v,'',()=>reset(k)]),
   ...Object.entries(categories).map(([k,v])=>[v,'',()=>reset('cat-'+k)]),
+  ...data.accounts.map(a=>['Inbox · '+a.address,'',()=>reset(a.id)]),
+  ['Refresh from Dayfold','',()=>$('sync').click()],
   ['Appearance','',()=>openSettings('appearance')],['Settings','⌘ ,',()=>openSettings()],
   ['Mail accounts','',openConnectionsSettings],['Keyboard shortcuts','?',help]];
  if(current()&&(!mobile()||document.body.classList.contains('reading'))){

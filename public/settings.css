@@ -52,6 +52,13 @@ dialog.preferences[open] {
 }
 .pref-group>.pref-row+.pref-row{border-top:1px solid var(--edge)}
 .pref-row>span{min-width:0}
+.pref-scroll:has(.connectionPanel > [data-action="back"]) .sender-preference{display:none}
+.sender-preference .pref-row{flex-wrap:wrap}
+#dialog #defaultSender{width:auto;max-width:100%;min-width:0;min-height:36px;padding:4px 8px;border:0;
+ font:inherit;color:var(--blue);background:var(--soft);border-radius:7px;text-overflow:ellipsis}
+#dialog #defaultSender option{color:var(--text);background:var(--bg)}
+#dialog #defaultSender:focus-visible{outline:2px solid var(--blue)}
+#dialog .pref-caption#filterImpact{font-weight:500;color:var(--text)}
 .pref-row small,.looks small{display:block;color:var(--sub);font-size:0.867rem}
 .pref-row>small{text-align:right}
 .pref-row>span>small,.looks small{margin-top:2px}

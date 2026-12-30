@@ -35,6 +35,7 @@
       <section>
         <h2>Connecting accounts</h2>
         <p>Your Dayfold server contacts Google, iCloud or your chosen IMAP provider to sync inbox details. It retrieves message text and attachments when you open them. Your flags, read status, category choices, reminders and Archive choices in Dayfold leave the original mailbox unchanged.</p>
+        <p>Automatic flags use recent subjects and previews on your Dayfold server. The server records an identifier, the time and a reason for each automatic flag. It remembers a default sender by account identifier. Recipient suggestions use the accounts and senders already loaded on your device. They do not query a contacts service.</p>
         <p>Google sign-in uses your browser and requests read access. You can enable sending separately for each account. When you confirm a message, your server sends the recipients, content and any attached files to Gmail or the configured SMTP server.</p>
         <p>Accounts added in Settings use the server computer’s credential vault to save Google refresh tokens or mail passwords. The temporary terminal setup keeps those credentials in memory until the process exits. A Google client configuration you import in Settings stays in the server’s private state folder.</p>
       </section>

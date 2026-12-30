@@ -2,6 +2,8 @@
 const {DatabaseSync}=require('node:sqlite');
 
 const {validRequest}=require('./mail-rules.cjs');
+const {flagStore}=require('./flag-store.cjs');
+const {reasons}=require('./flagging.cjs');
 
 function store(file) {
   const db=new DatabaseSync(file);
@@ -28,10 +30,18 @@ function store(file) {
     CREATE TRIGGER IF NOT EXISTS choice_history_keep_values BEFORE UPDATE ON choice_history
       BEGIN SELECT RAISE(ABORT,'choice history is append-only'); END;
   `);
-  const all=db.prepare('SELECT id,star,later,done,rev,keep FROM choices LEFT JOIN choice_retention USING(id,rev)');
+  const flags=flagStore(db);
+  // Archive and reminders preserve provenance. A fresh manual star after
+  // clearing an automatic flag belongs to the person who applied it.
+  const all=db.prepare(`SELECT c.id,c.star,c.later,c.done,c.rev,keep,f.reason AS autoFlag
+    FROM choices c LEFT JOIN choice_retention USING(id,rev)
+    LEFT JOIN automatic_flags f ON f.id=c.id AND c.star=1 AND NOT EXISTS(
+      SELECT 1 FROM choice_history h WHERE h.id=c.id AND h.rev>1 AND h.prior_star=0
+    )`);
   const retention=db.prepare('SELECT keep FROM choice_retention WHERE id=? AND rev=?');
   const retain=db.prepare('INSERT INTO choice_retention(id,rev,keep) VALUES(?,?,?)');
-  const version=db.prepare('SELECT coalesce(sum(rev),0) AS n FROM choices');
+  const version=db.prepare(`SELECT coalesce(sum(rev),0)+
+    (SELECT coalesce(max(revision),0) FROM flag_preferences) AS n FROM choices`);
   const get=db.prepare('SELECT star,later,done,rev FROM choices WHERE id=?');
   const previous=db.prepare(`SELECT prior_star AS star, prior_later AS later, prior_done AS done
     FROM choice_history WHERE id=? AND rev=?`);
@@ -45,14 +55,19 @@ function store(file) {
     ON CONFLICT(id) DO UPDATE SET star=excluded.star,later=excluded.later,
     done=excluded.done,rev=excluded.rev`);
 
-  function write(change,valid,now,undo,cleanup=false) {
+  function write(change,valid,now,undo,cleanup=false,reason='') {
     if(!validRequest(change,valid,now,undo))return 400;
     if(cleanup&&(change.rev!==0||!change.done||change.star))return 400;
     const {id,rev}=change;
     // Lock before checking the revision so another writer cannot slip between read and save.
     db.exec('BEGIN IMMEDIATE');
     try {
-      const before=get.get(id)??{star:0,later:0,done:0,rev:0};
+      const existing=get.get(id);
+      if(reason&&(existing||!flags.read().enabled)){
+        db.exec('ROLLBACK');
+        return 409;
+      }
+      const before=existing??{star:0,later:0,done:0,rev:0};
       const next=undo?previous.get(id,rev):change;
       if(before.rev!==rev||!next){
         db.exec('ROLLBACK');
@@ -61,6 +76,7 @@ function store(file) {
       // Save the prior choice under the revision that replaced it, including legacy rows.
       append.run(id,rev+1,now,before.star,before.later,before.done);
       if(cleanup)mark.run(id,rev+1);
+      if(reason)flags.record(id,now,reason);
       // For older clients, a manual return to Inbox remains visible. New
       // clients distinguish Undo from an explicit decision to keep a row.
       const retained=retention.get(id,undo?rev-1:rev);
@@ -75,8 +91,13 @@ function store(file) {
     }
   }
   return {
-    list:valid=>all.all().filter(c=>valid.has(c.id)).map(({keep,...c})=>keep==null?c:{...c,keep:!!keep}),
+    list:valid=>all.all().filter(c=>valid.has(c.id)).map(({keep,autoFlag,...c})=>({
+      ...c,...(keep==null?{}:{keep:!!keep}),...(autoFlag?{autoFlag}:{})
+    })),
     version:()=>version.get().n,
+    flagging:flags.read,changeFlagging:flags.change,
+    flag:(id,valid,now,reason)=>reasons.includes(reason)?
+      write({id,rev:0,star:true,later:0,done:false,keep:true},valid,now,false,false,reason):400,
     set:(change,valid,now,options)=>write(change,valid,now,false,options?.cleanup===true),
     cleanupHistory:valid=>automated.all().filter(c=>valid.has(c.id)),
     undo:(change,valid,now)=>write(change,valid,now,true),

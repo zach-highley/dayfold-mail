@@ -21,25 +21,25 @@
  <div class="brand"><img src="/icon.svg" width="30" height="30" alt=""><span id="brandName">Dayfold<small id="seasonLabel"></small></span><span id="seasonArt" aria-hidden="true"></span><button id="closeMenu" aria-label="Close sidebar" data-icon="close"></button></div>
  <div class="rail">
   <nav id="views" aria-label="Mailboxes"></nav>
-  <button id="today" data-icon="calendar" title="Recent mail, requests and reminders">Daily Brief</button>
-  <button id="drafts" data-icon="draft">Drafts</button>
+  <button id="today" data-icon="calendar" title="Recent mail, requests and reminders" disabled>Daily Brief</button>
+  <button id="drafts" data-icon="draft" disabled>Drafts</button>
   <details id="moreViews"><summary>More</summary><nav id="secondary" aria-label="More mailboxes"></nav></details>
   <h2 class="section">Filters</h2><nav id="filters" aria-label="Filters"></nav>
   <details id="accountList"><summary>Accounts <span id="accountCount"></span></summary><nav id="accounts" aria-label="Accounts"></nav></details>
  </div>
- <footer><button id="settings" data-icon="settings">Settings</button><button id="commands" title="Commands (⌘ K)" aria-label="Commands" data-icon="command"></button></footer>
+ <footer><button id="settings" data-icon="settings">Settings</button><button id="commands" title="Commands (⌘ K)" aria-label="Commands" data-icon="command" disabled></button></footer>
 </aside>
 <button id="shade" aria-label="Dismiss sidebar"></button>
 <section id="list">
  <header><button id="menu" aria-label="Mailboxes" data-icon="panel"></button><h1>All Inboxes</h1><span id="count"></span></header>
- <div id="searchBox"><span data-icon="search"></span><input id="search" placeholder="Search all mail" type="search" autocomplete="off" autocapitalize="off" aria-label="Search all mail"><kbd>/</kbd></div>
+ <div id="searchBox"><span data-icon="search"></span><input id="search" placeholder="Search all mail" type="search" autocomplete="off" autocapitalize="off" aria-label="Search all mail" disabled><kbd>/</kbd></div>
  <div id="tabs"></div>
  <div id="warning" role="status" hidden></div>
  <div id="rows" aria-label="Messages"></div>
  <div id="dock">
-  <button id="unread" title="Unread only" aria-label="Unread only" aria-pressed="false" data-icon="filter"></button>
-  <button id="sync" data-icon="refresh">Connecting…</button>
-  <button id="compose" title="Compose (C)" aria-label="Compose" data-icon="edit"></button>
+  <button id="unread" title="Unread only" aria-label="Unread only" aria-pressed="false" data-icon="filter" disabled></button>
+  <button id="sync" data-icon="refresh" disabled>Connecting…</button>
+  <button id="compose" title="Compose (C)" aria-label="Compose" data-icon="edit" disabled></button>
  </div>
 </section>
 <article aria-label="Message">
@@ -65,7 +65,8 @@
 </main>
 <dialog id="dialog"></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="/search.js"></script><script src="/inbox-policy.js"></script><script src="/refine.js"></script><script src="/seasons.js"></script><script src="/reading.js"></script><script src="/app.js"></script><script src="/compose-files.js"></script><script src="/compose.js"></script>
-<script src="/accounts.js"></script><script src="/ondevice.js"></script><script src="/settings.js"></script><script src="/reader.js"></script><script src="/client.js"></script>
+<script src="/search.js"></script><script src="/inbox-policy.js"></script><script src="/refine.js"></script><script src="/seasons.js"></script><script src="/reading.js"></script><script src="/app.js"></script>
+<script src="/compose-files.js"></script><script src="/recipients.js"></script><script src="/sender.js"></script><script src="/compose.js"></script>
+<script src="/accounts.js"></script><script src="/ondevice.js"></script><script src="/mail-settings.js"></script><script src="/settings.js"></script><script src="/reader.js"></script><script src="/client.js"></script>
 </body>
 </html>

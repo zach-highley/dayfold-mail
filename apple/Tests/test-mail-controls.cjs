@@ -28,7 +28,6 @@ const origin='https://mail.example.test';
         testClicked.push(e.target.id);
         e.preventDefault();
       });
-      for(const key of ['reply','replyAll','forward'])document.getElementById(key).disabled=false;
       window.testAction=new Function('control','expected',action);
       new Function(observer)();
     },{observer:script('observer'),action:script('action')});
@@ -40,7 +39,15 @@ const origin='https://mail.example.test';
       },{control,expected});
       assert.deepEqual(result,want?[control]:[],control);
     };
-    for(const control of ['reply','replyAll','forward','sync','settings','today','compose','commands'])
+    const mailbox=['reply','replyAll','forward','sync','today','compose','commands'];
+    for(const control of mailbox)await activate(control,false);
+    await activate('settings',true);
+    assert.deepEqual(await page.evaluate(()=>testAvailable),['settings']);
+    // Stand in for app.js applying a usable snapshot and a complete message.
+    await page.evaluate(keys=>{
+      for(const key of keys)document.getElementById(key).disabled=false;
+    },mailbox);
+    for(const control of [...mailbox,'settings'])
       await activate(control,true);
     await activate('sync',false,'https://elsewhere.test');
     await page.evaluate(()=>{

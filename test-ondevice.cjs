@@ -280,6 +280,7 @@ test('TEST real client handles unavailable on-device drafts and briefs without a
   f.ctx.document.body = {classList:{contains:()=>false}};
   f.handlers.suggest = () => { throw Error('TEST unavailable'); };
   f.handlers.brief = () => ({text: '  '});
+  script('inbox-policy.js').runInContext(f.ctx);
   client.runInContext(f.ctx);
   f.ctx.wireMessage(f.ctx.all[0]);
   await get('suggest').onclick({currentTarget: get('suggest')});

@@ -28,7 +28,8 @@ function compileQuery(input,context) {
     case 'is':{
      const filters={unread:r=>r.unread,read:r=>!r.unread,flagged:context.flagged,pinned:context.flagged,returned:context.due,
        focus:r=>context.inbox(r)&&context.focus(r),inbox:context.inbox,later:context.later,done:r=>r.done,archived:r=>r.done,reply:r=>r.needsReply,
-       important:r=>r.important,old:r=>r.old,routine:r=>r.routine};
+       'auto-flagged':r=>r.star&&!!r.autoFlag,
+       important:r=>r.important,old:r=>r.old,routine:context.cleanup||((r)=>r.routine)};
      if(Object.hasOwn(filters,value))test=filters[value];break;
     }
     case 'before':
