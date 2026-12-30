@@ -44,7 +44,7 @@
         <p>Dayfold shows a link’s destination before you open it. A site you visit or an app you open has its own privacy policy.</p>
       </section>
       <section>
-        <h2>Stored mail and settings</h2>
+        <h2>Mail and settings on your own server</h2>
         <p>The server saves account addresses, sender names, subjects, previews, drafts and their files, send records, filters, choices and settings under <code>~/.local/state/dayfold-mail</code>. The optional command-line report shows counts and freshness. Sharing it can reveal how active your inbox is.</p>
         <p>Saving a file with a draft stores a private copy on your server until you remove it from that draft or the provider accepts the submission. If the result is uncertain the server keeps the file with the draft. Draft text, file details and the submission record can remain after sending. Your server operator controls long-term retention and backups.</p>
         <p>Seasonal artwork and automatic read status are on by default in Dayfold. You can switch them off in Settings. Both choices sync through your server and never change the original mailbox.</p>
@@ -58,11 +58,16 @@
       <section>
         <h2>App Review workspace</h2>
         <p>Apple reviewers can sign in to a separate TEST server. It can exchange mail only between the two listed TEST addresses. It has no connection to personal accounts. Never enter personal credentials, private messages or personal files there.</p>
-        <p>The workspace operator and authorized reviewers share the TEST mailbox. Its messages, drafts, attachment files, preferences and change records persist on the hosted review service throughout review. Signing out closes your session and keeps the TEST mail available for the next sign-in. Access uses a temporary secure cookie. The hosting provider processes requests to operate the service.</p>
-        <p>To request removal of TEST material, contact the developer through the review channel. For a server you run, use the steps below.</p>
+        <p>The operator and authorized reviewers share both TEST mailboxes. The service uses ChatGPT Sites for hosting and storage. The host processes requests to run the service. The review server has no AI model and never forwards mail to a provider.</p>
+        <p>TEST messages, drafts, files, settings and change history stay available through review and any resubmissions. They remain in the dedicated database until the operator retires the workspace or removes the data. Host logs and backups follow the hosting provider’s retention rules.</p>
+        <p>A secure cookie signs you in for up to 12 hours. Signing out revokes that session immediately. The next sign-in clears expired and revoked session records. Signing out leaves the shared TEST mail in place. To request removal, use the App Review conversation or email the support address below.</p>
       </section>
       <section>
-        <h2>Disconnecting and deleting data</h2>
+        <h2>Support and privacy requests</h2>
+        <p>Contact <a href="mailto:support@zhighley.com?subject=Dayfold%20privacy">support@zhighley.com</a> for help or to request removal of information you sent us. We use your address and the details you choose to share to respond to your request. Please leave out private messages, credentials and logs.</p>
+      </section>
+      <section>
+        <h2>Disconnecting and deleting your own server data</h2>
         <p>Disconnect an account in Mail accounts to remove its saved access from the server’s vault. To revoke access at the provider, remove the Google authorization or revoke the app password. Closing a browser tab leaves your server running.</p>
         <p>Disconnect saved accounts before removing local data. Save any drafts you need, stop the server and remove its state folder. Check backups, downloads, browser storage and any separate copies of your Google client configuration.</p>
         <p>The server operator controls security, backups and retention. Keep the local port private. If someone else operates your server, ask them about access and deletion. Read the <a href="https://github.com/zach-highley/dayfold-mail/blob/main/SECURITY.md">security guide</a> for details.</p>
