@@ -185,6 +185,12 @@ const snapshot={
    await page.click('#dismiss');await closed();await page.click('#drafts');
    await page.locator('[data-draft]').filter({hasText:'TEST unknown'}).click();
    await page.getByText('Check Sent and Outbox',{exact:true}).waitFor();
+   await page.click('#dismiss');await closed();
+   await page.evaluate(()=>{data.isolated=true});
+   await page.click('#drafts');
+   await page.locator('[data-draft]').filter({hasText:'TEST unknown'}).click();
+   await page.getByText('Check the receiving TEST inbox',{exact:true}).waitFor();
+   assert.doesNotMatch(await page.innerText('#dialog'),/Sent|Outbox/);
    assert.equal(await page.locator('#confirm').count(),0);assert.equal(submissions.length,3);
    assert.deepEqual(errors,[]);
    console.log('TEST autosave, in-flight edits, confirmation, hide/close, conflict copy, file persistence, threading and uncertain result passed');

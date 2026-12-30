@@ -53,7 +53,7 @@ const row=id=>'.row[data-id="'+id+'"]';
 const tab=key=>'#tabs [data-tab="'+key+'"]';
 const policy='select[data-delivery="updates"]';
 
-async function fixture(browser,width){
+async function fixture(browser,width,read=[]){
  const phone=width<=740,errors=[],writes=[],changes=[];
  const choices=store(':memory:'),prefs=delivery(':memory:');
  const seed=(id,values)=>assert.equal(choices.set({id,rev:0,star:false,done:false,later:0,...values},valid,now),200);
@@ -65,8 +65,9 @@ async function fixture(browser,width){
   colorScheme:phone?'dark':'light'});
  page.setDefaultTimeout(5500);
  page.on('pageerror',e=>errors.push(e.message));
+ const messages=items.map(r=>read.includes(r.id)?{...r,unread:false}:r);
  const inbox=()=>({at:now,indexTime:now,version:[prefs.version(),choices.version()].join('-'),
-  accounts:[account],items,delivery:prefs.read(),choices:choices.list(valid),capabilities:{read:false,send:false,drafts:false}});
+  accounts:[account],items:messages,delivery:prefs.read(),choices:choices.list(valid),capabilities:{read:false,send:false,drafts:false}});
  await page.route('**/*',r=>{
   const req=r.request(),url=new URL(req.url());
   if(url.origin!==origin){errors.push('unexpected origin');return r.abort()}
@@ -166,6 +167,31 @@ async function subfilters(f){
  await p.click(tab('service'));await compare([ids.service],'account alerts stay separate');
  await p.click(tab('developer'));await compare([ids.developer],'developer announcements');
  await go('inbox');await compare(all,'Inbox before filtering');
+}
+async function retainTabs({page:p,go,compare}){
+ for(const [category,key,id] of [['finance','receipts',ids.receipts],['updates','developer',ids.developer],
+  ['travel','London · 2026',ids.londonOld]]){
+  await go('cat-'+category);
+  await p.click(tab(key));
+  await compare([id],'selected group');
+  await p.click('#unread');
+  await compare([],'Unread keeps the empty '+key+' selection');
+  assert.equal(await p.textContent('#rows .empty'),'No unread messages here.');
+  assert.equal(await p.getAttribute(tab(key),'aria-pressed'),'true');
+  assert.match(await p.getAttribute(tab(key),'aria-label'),/, 0 unread$/);
+  assert.equal(await p.textContent(tab(key)+' span'),'0');
+  await p.click('#unread');
+  await compare([id],'clearing Unread restores the same group');
+ }
+ await go('cat-finance');
+ await p.focus(tab('statements'));
+ await p.evaluate(()=>load(true));
+ assert(await p.locator(tab('statements')).evaluate(button=>{
+  const bounds=button.getBoundingClientRect(),rail=button.parentElement.getBoundingClientRect();
+  return document.activeElement===button&&bounds.left>=rail.left-1&&bounds.right<=rail.right+1;
+ }),'refresh must leave the keyboard-focused group visible');
+ await p.keyboard.press('Enter');
+ await compare([ids.statements],'Enter activates the restored tab');
 }
 async function keysAndFlags(f){
  const {page:p,go,phone,compare,changes}=f;
@@ -300,12 +326,12 @@ async function deliveryPolicy(f){
  const browser=await browserType.launch();
  try{
   for(const width of [1376,390,320]){
-   const keys=await fixture(browser,width);
-   try{await keys.open();await keysAndFlags(keys)}finally{await keys.finish()}
+   const keys=await fixture(browser,width,[ids.receipts,ids.developer,ids.londonOld]);
+   try{await keys.open();await retainTabs(keys);await keysAndFlags(keys)}finally{await keys.finish()}
    const f=await fixture(browser,width);
    try{await f.open();await subfilters(f);await archive(f);await deliveryPolicy(f)}
    finally{await f.finish()}
   }
-  console.log('TEST '+engine+' Daily Brief, Needs a Reply, Finance, Travel, archive/undo, flags, delivery and restore passed');
+  console.log('TEST '+engine+' Daily Brief, Needs a Reply, Finance, Travel, Unread retention, keyboard focus, archive/undo, flags, delivery and restore passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

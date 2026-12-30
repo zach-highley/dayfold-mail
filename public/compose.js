@@ -278,7 +278,8 @@ function reviewSend(receipt,draft,local){
     return;
    }
    modal('Check before retrying','<p>'+(state==='held'?'This approval expired, changed, or matches a recent submission. ':'Delivery is unconfirmed. ')+
-     'Check Sent and Outbox before trying again. Dayfold won’t retry.</p>');
+     (data.isolated?'Check the receiving TEST inbox and Drafts. ':'Check Sent and Outbox in your mail account. ')+
+     'Dayfold won’t retry.</p>');
  };
  $('edit').focus();
 }
@@ -288,11 +289,13 @@ async function drafts(){
   if($('dialog').open)return;
   const d=modal('Drafts',rows.length?rows.map((r,i)=>'<button data-draft="'+i+'"><span class="clip">'+esc(r.subject||'(No subject)')+
    '<small class="draft-owner">'+esc(r.from)+'</small></span>'+(r.attachments?.length?composeFiles.clip:'')+'<span class="meta">'+
-   (r.state==='draft'?'Edit':'Check Sent')+'</span></button>').join(''):'<p>No drafts.</p>');
+   (r.state==='draft'?'Edit':data.isolated?'Check Inbox':'Check Sent')+'</span></button>').join(''):'<p>No drafts.</p>');
   d.onclick=e=>{const b=e.target.closest('[data-draft]');if(!b)return;
    const v=rows[b.dataset.draft];
    if(v.state==='draft')compose(v);
-   else modal('Check Sent and Outbox','<p>This submission may have left your account. Dayfold won’t resend it.</p><p class="review">'+esc(v.text)+'</p>');
+   else modal(data.isolated?'Check the receiving TEST inbox':'Check Sent and Outbox',
+    '<p>'+(data.isolated?'The TEST message may have arrived.':'This submission may have left your account.')+
+    ' Dayfold won’t resend it.</p><p class="review">'+esc(v.text)+'</p>');
   };
  }catch{notice('Drafts unavailable. Check sync.')}
 }

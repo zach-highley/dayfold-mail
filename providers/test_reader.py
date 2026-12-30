@@ -93,6 +93,36 @@ class ReaderTests(TestCase):
           <a class="btn" href="https://events.example.test/"><img width="1" src="https://img.example.test/open"></a></td>"""
         self.assertEqual(runs(html), [])
 
+    def test_nested_invitation_action_in_a_rounded_cell(self):
+        url = 'https://beta.example.test/join'
+        for tag in ('td', 'table'):
+            for wrapper in ('<p>{}</p>', '<table><tr><td><p>{}</p></td></tr></table>'):
+                link = f'<a href="{url}"><span>View in </span><strong>TestFlight</strong></a>'
+                html = f'''<table><tr><td style="font-size:0">
+                    <{tag} bgcolor="#07f" style="padding:8px;border-radius:11px">
+                    {wrapper.format(link)}</{tag}>
+                    <a href="{url}">TEST spacer</a>
+                    <img src="https://img.example.test/pixel" height="1">
+                    <img src="https://img.example.test/icon" width="48" alt="TEST">
+                    </td></tr></table>'''
+                with self.subTest(tag=tag, wrapper=wrapper):
+                    self.assertEqual(runs(html), [
+                        dict(text='View in TestFlight', href=url, button=True),
+                        dict(image='https://img.example.test/icon', alt='TEST', width=48)])
+
+    def test_rounded_cell_keeps_explicit_hiding_and_inline_prose(self):
+        for attrs in ('class="preheader"', 'hidden', 'style="font-size:0"', 'style="display:none"',
+                      'style="visibility:hidden"', 'style="max-height:0;overflow:hidden"'):
+            html = f'''<td style="font-size:0px;background:#036;border-radius:8px">
+                <p {attrs}><a href="https://beta.example.test/">TEST hidden</a></p>
+                <p><a style="font-size:0" href="https://beta.example.test/">TEST hidden</a></p>
+                <p><img width="1" src="https://img.example.test/open"></p></td>'''
+            self.assertEqual(runs(html), [], attrs)
+        html = '''<td style="background:#eee;border-radius:6px"><p>Read the
+            <a href="https://beta.example.test/faq">FAQ</a>.</p></td>'''
+        self.assertEqual(runs(html), [dict(text='Read the '), dict(text='FAQ', href='https://beta.example.test/faq'),
+                                      dict(text='.')])
+
     def test_email_style_resets_keep_inline_links_inline(self):
         html = """<table><tr><td style="background-color:white;padding:18px">
           <p>TEST see <a href="https://events.example.test/" style="background:transparent;border-radius:0">

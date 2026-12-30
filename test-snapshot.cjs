@@ -7,7 +7,15 @@ const item={id:'2'.repeat(32),account,name:'TEST',sender:'test@example.test',sub
   time:100,snippet:'TEST',reason:'',unread:false,flagged:false,important:false,priority:false,old:true,routine:true};
 const snapshot={at:100,indexTime:99,items:[item],accounts:[{id:account,address:'a@example.test',provider:'TEST'}]};
 assert.deepEqual(validate({...snapshot,private:'no',items:[{...item,other:'no'}]}),snapshot);
+for (const protectedMail of [true,false]) {
+  const row={...item,protected:protectedMail,routine:false};
+  assert.deepEqual(validate({...snapshot,items:[{...row,reminderDate:100}]}).items,[row]);
+}
+for (const value of [0,1,'true',null,undefined]) {
+  assert.throws(()=>validate({...snapshot,items:[{...item,routine:false,protected:value}]}));
+}
 for (const patch of [{unread:true},{priority:true},{important:true},{flagged:true},{old:false},
+    {protected:true},
     {account:'3'.repeat(32)},{id:'invalid'},{header:'A\nB@example.test'},{time:0}]) {
   assert.throws(()=>validate({...snapshot,items:[{...item,...patch}]}));
 }

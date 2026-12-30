@@ -51,9 +51,12 @@ const reading=(()=>{
   if(!wanted||row.id!==wanted)return;
   wanted='';
   if(!data?.display?.markOpened||row.markRev||!row.unread)return;
-  timer=setTimeout(()=>{
+  const openedMessage=message,deadline=performance.now()+1400;
+  timer=setTimeout(function finish(){
+   const remaining=deadline-performance.now();
+   if(remaining>0){timer=setTimeout(finish,Math.ceil(remaining));return}
    const selected=current();
-   if(!document.hidden&&document.hasFocus()&&!$('dialog').open&&selected?.id===row.id&&
+   if(openedMessage===message&&message?.ready&&!document.hidden&&document.hasFocus()&&!$('dialog').open&&selected?.id===row.id&&
       selected.unread&&selected.markRev===0&&data?.display?.markOpened&&!onlyUnread&&
       !unreadQuery($('search').value)&&
       !document.body.classList.contains('drawer')&&(!mobile()||document.body.classList.contains('reading'))){

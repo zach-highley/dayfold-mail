@@ -14,7 +14,7 @@ const origin='https://mail.example.test';
 const account={id:'a'.repeat(32),address:'alex@example.test',provider:'TEST'};
 const examples=[
  ['Iris Chen','A window seat in the studio','The first print came off the press this morning. That deep blue is just right.','personal'],
- ['Harbor Books','Notes from the reading room','The new shelves are in. Here are a few books to look for when you visit.','updates'],
+ ['Harbor Books','Notes from the reading room','*|MC_PREVIEW_TEXT|* The new shelves are in. https://preview.example.test/par','updates'],
  ['North Air','Lisbon flight confirmation','Your flight is confirmed. You can choose a seat any time before check-in.','travel'],
  ['Milo Silva','Cover approval','Could you review the final jacket design before lunch tomorrow?','support'],
  ['Anna Reed','Thank you for the workshop','I’ve been carrying my sketchbook everywhere since your class.','warm'],
@@ -46,9 +46,15 @@ const stamp=day=>Date.parse('2026-'+day+'T14:30:00Z');
 function server(){
  const display=preferences(':memory:'),choices=store(':memory:'),rules=delivery(':memory:');
  const errors=[],writes=[];
- let firstUnread=true,sequence=0;
+ let firstUnread=true,sequence=0,attempts=0;
  const transport=mail(':memory:',{read:async(_,message)=>{
-  if(message.id===rows[1].id)throw Error('TEST unavailable');
+  if(message.id===rows[1].id){
+   if(++attempts===1)throw Error('TEST unavailable');
+   if(attempts===2)return {text:' \u200d\u034f\ufeff',attachments:[],
+    blocks:[{kind:'p',runs:[{text:'\u200b'}]}]};
+   return {text:'TEST full body recovered.',attachments:[]};
+  }
+  if(message.id===rows[4].id)return {text:'',attachments:[{name:'TEST proof.pdf',size:1200,part:'1'}]};
   return {text:message.id===rows[0].id?content:message.snippet+' See you soon.',
    replyTo:message.sender,to:[account.address],cc:[],attachments:[]};
  }});
@@ -191,11 +197,27 @@ async function exercise(browser,s){
  await phone.setting('seasonal',true);await desktop.checkSeason(currentDay);
  assert.deepEqual(s.marks(),[]);
  await desktop.open(1);await quiet(p,0); // Retrieval failed. Only a preview is visible.
+ assert.equal(await p.textContent('.preview'),'The new shelves are in. preview.example.test');
+ assert.equal(await p.locator('.preview :is(button,a)').count(),0);
+ assert(await p.isDisabled('#forward'));
+ await p.click('#retryMessage');await p.locator('#retryMessage').waitFor();
+ await quiet(p,0); // A successful envelope with only invisible characters is still a preview.
+ assert(await p.isDisabled('#forward'));
+ await p.click('#retryMessage');
+ await p.getByText('TEST full body recovered.',{exact:true}).waitFor();
+ assert(await p.isEnabled('#forward'));
+ await p.click(row(4));
+ await p.locator('[data-file]').waitFor();await quiet(p,0);
+ assert.match(await p.textContent('#messageState'),/attachments/i);
+ assert.equal(await p.textContent('.preview'),'');
+ assert(await p.isDisabled('#forward'));
  await phone.open(0);await m.click('#back');await quiet(m,0); // Left before the dwell timer.
- await desktop.open(0);await p.click('#more');await quiet(p,0);await p.click('#dismiss');
+ await desktop.open(0);await p.click('#more');await p.click('#dismiss');await quiet(p,0);
+ await desktop.open(0);await p.evaluate(()=>window.dispatchEvent(new Event('blur')));await quiet(p,0);
  const started=performance.now();
  await desktop.open(0);await desktop.unread(0,false);
- assert(performance.now()-started>=1400);
+ const elapsed=performance.now()-started;
+ assert(elapsed>=1400,'Dwell before auto-read was '+elapsed+' ms');
  assert.deepEqual(s.writes,[{peer:desktop.peer,id:rows[0].id,rev:0,state:'read',automatic:true}]);
  assert.equal(await p.textContent('#count'),'4 unread');
  await phone.sync();await phone.unread(0,false);

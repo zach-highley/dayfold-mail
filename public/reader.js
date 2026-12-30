@@ -2,6 +2,7 @@
 // Message markup is never inserted into the document. Both plain and rich
 // links have the same user-controlled, inspectable handoff to the browser.
 const mailReader=(()=>{
+ const readable=text=>typeof text==='string'&&/[^\s\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}]/u.test(text);
  const element=(type,cls,text)=>{
   const el=document.createElement(type);
   if(cls)el.className=cls;
@@ -172,7 +173,7 @@ const mailReader=(()=>{
       }
      }
      target.append(run.text);
-     if(run.text.trim())hasContent=true;
+     if(readable(run.text))hasContent=true;
     }
    }
    if(line.childNodes.length||block.kind==='rule')bodyView.append(line);
@@ -180,16 +181,17 @@ const mailReader=(()=>{
   if(!hasContent&&!bodyView.querySelector('.picture-slot'))return false;
   kit.control(bodyView);
   area.replaceChildren(bodyView);
+  if(!readable(text))return hasContent?'text':'pictures';
   const mode=element('button','mail-view-switch','Plain text');
   mode.id='viewMode';
   mode.onclick=()=>{
    const plain=area.contains(bodyView);
-   if(plain)displayText(text||'No plain text available.');
+   if(plain)displayText(text);
    else area.replaceChildren(bodyView);
    mode.textContent=plain?'Formatted':'Plain text';
   };
   area.parentNode.querySelector('.eyebrow').append(mode);
-  return true;
+  return hasContent?'text':'pictures';
  }
- return {formatted,link,destination};
+ return {formatted,readable,link,destination};
 })();

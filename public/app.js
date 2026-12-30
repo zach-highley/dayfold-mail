@@ -104,9 +104,10 @@ function render(reset=false){
  const query=$('search').value.toLowerCase().trim();
  const matches=compileQuery(query,{flagged:pinned,focus,due,inbox:r=>match(r,'inbox'),later:r=>match(r,'clock'),
   address:r=>data.accounts.find(a=>a.id===r.account).address});
- const base=all.filter(r=>(query?matches(r):match(r,view))&&(!onlyUnread||r.unread));
+ const matching=all.filter(r=>query?matches(r):match(r,view));
+ const base=onlyUnread?matching.filter(r=>r.unread):matching;
  const routine=view==='old'&&!query;
- const refined=refine.tabs(base,!query&&view.startsWith('cat-')?view.slice(4):'');
+ const refined=refine.tabs(base,!query&&view.startsWith('cat-')?view.slice(4):'',matching);
  rows=routine&&tab==='Routine only'?base.filter(r=>r.routine):refined.rows;
  if(view==='clock'&&!query)rows.sort((a,b)=>a.later-b.later);
  else if(!query)rows.sort((a,b)=>+due(b)-+due(a)||b.time-a.time);
@@ -117,7 +118,7 @@ function render(reset=false){
   (target||$('tabs').querySelector('[aria-pressed=true]')||$('unread')).focus({preventScroll:true});
  }
  if(refined.html){
-  const rail=$('tabs'),active=rail.querySelector('[aria-pressed=true]');
+  const rail=$('tabs'),active=rail.contains(document.activeElement)?document.activeElement:rail.querySelector('[aria-pressed=true]');
   if(active)rail.scrollLeft=Math.max(0,active.offsetLeft-rail.offsetLeft-rail.clientWidth/2+active.clientWidth/2);
  }
  const title=query?'Search results':views[view]||categories[view.slice(4)]||data.accounts.find(a=>a.id===view)?.address||'Inbox';
@@ -148,7 +149,8 @@ function drawList(){
    '<span class="subj">'+esc(r.subject||'(No subject)')+'</span><span class="snippet">'+esc(compactSnippet(r.snippet||r.sender))+'</span>'+
    '<span class="source-line">'+esc(refine.label(r))+'</span></span></button>';
  }
- if(!rows.length)html='<div class="empty">'+icon('inbox')+(view==='old'&&tab==='Routine only'?'No messages qualify for cleanup.':'No messages in this view.')+'</div>';
+ if(!rows.length)html='<div class="empty">'+icon('inbox')+(onlyUnread?'No unread messages here.':
+  view==='old'&&tab==='Routine only'?'No messages qualify for cleanup.':'No messages in this view.')+'</div>';
  list.innerHTML=html;list.scrollTop=top;
  if(focused)list.querySelector('.selected')?.focus({preventScroll:true});
 }
@@ -189,8 +191,8 @@ function read(){
   '<button id="category" data-cat="'+category+'" aria-label="Change category, '+esc(categories[category])+'">'+icon(category)+
   esc(categories[category])+icon('down')+'</button><span id="readerStatus" class="label"'+(state?'':' hidden')+'>'+esc(state)+'</span>'+
   '<button id="suggest" hidden>Suggest reply</button></div>'+
-  '<div class="preview" dir="auto"></div>'+
-  '<div id="files"></div><div id="messageState" class="hint"></div><div id="why"></div></div>';
+  '<div id="messageState" class="hint" role="status"></div><div class="preview" dir="auto"></div>'+
+  '<div id="files"></div><div id="why"></div></div>';
  $('category').onclick=()=>categorize(r);
  wireMessage(r);
  $('reader').scrollTop=0;
@@ -248,6 +250,7 @@ async function change(r,patch,msg,undo=true){
  finally{busy=false;if(!lastVersion)load(true)}
 }
 function modal(title,body){
+ reading.intent('');
  const d=$('dialog');if(d.open)d.close();d.onclick=null;d.oncancel=null;d.removeAttribute('aria-label');d.className='';d.innerHTML='<h2>'+title+'</h2>'+body+'<button id="dismiss">Close</button>';d.showModal();
  $('dismiss').onclick=()=>d.close();return d
 }
@@ -342,7 +345,7 @@ document.querySelector('.rail').addEventListener('click',e=>{
  const b=e.target.closest('[data-view]');if(b)reset(b.dataset.view);
 });
 $('unread').onclick=()=>{onlyUnread=!onlyUnread;render(true)};
-$('menu').onclick=()=>{document.body.classList.add('drawer');$('closeMenu').focus()};
+$('menu').onclick=()=>{reading.intent('');document.body.classList.add('drawer');$('closeMenu').focus()};
 $('closeMenu').onclick=$('shade').onclick=()=>{document.body.classList.remove('drawer');$('menu').focus()};
 $('search').oninput=()=>render(true);
 $('sync').onclick=()=>load(true);
@@ -425,5 +428,6 @@ $('rows').addEventListener('touchend',e=>{
  e.preventDefault();selected=touch.id;read();if(dx>0)pin();else $('more').click();touch=null
 },{passive:false});
 matchMedia('(max-width:740px)').addEventListener('change',()=>{if(data)read()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(true)});
+window.addEventListener('blur',()=>reading.intent(''));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)reading.intent('');else load(true)});
 setInterval(()=>load(),15000);

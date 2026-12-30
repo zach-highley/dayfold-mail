@@ -120,21 +120,40 @@ function retainReader(r){
 function wireMessage(r){
  const from=data.accounts.find(a=>a.id===r.account).address;
  const why=$('why');
- displayText(r.snippet||'Preview unavailable.');
+ // A list preview can end in the middle of a URL. Keep it inert and distinct
+ // from the original message text used for links, forwarding and read status.
+ const preview=compactSnippet(r.snippet||'')||'Preview unavailable.';
+ const status=$('messageState');
+ document.querySelector('.preview').textContent=preview;
  $('details').onclick=()=>showHeaders(r,from);
  const show=body=>{
    if(current()?.id!==r.id||$('why')!==why)return;
-   const text=body?.text||r.snippet||'';
-   $('messageState').textContent=body?'':'Preview only · Full message unavailable';
+   const text=body&&mailReader.readable(body.text)?body.text:'';
+   status.replaceChildren();
+   let rendered=false;
    if(body){
-    message.ready=true;
-    reading.opened(r);
-    let rendered=false;
     try{rendered=mailReader.formatted(message,body,text)}catch{}
-    if(!rendered)displayText(text||'No readable text');
+    if(!rendered&&text)displayText(text);
+    message.ready=rendered?rendered==='text':!!text;
+    if(message.ready)reading.opened(r);
     $('details').onclick=()=>showHeaders(r,from,body);
     $('files').innerHTML=body.attachments.map((f,i)=>'<button class="file" data-file="'+i+'"><span class="clip">'+esc(f.name)+'</span> '+(f.size?Math.ceil(f.size/1024)+' KB':'Unavailable')+'</button>').join('');
     $('files').onclick=e=>{const b=e.target.closest('[data-file]');if(b)download(r.id,body.attachments[b.dataset.file].part)};
+   }
+   if(!text&&!rendered){
+    status.textContent='Preview only · Full message unavailable';
+    if(body?.attachments?.length){
+     document.querySelector('.preview').textContent='';
+     status.textContent='No message text. See attachments below.';
+    }else if(data.capabilities?.read){
+     const retry=document.createElement('button');
+     retry.id='retryMessage';retry.textContent='Try again';
+     retry.onclick=()=>{
+      if($('why')!==why||current()?.id!==r.id)return;
+      message=null;reading.intent(r.id);read();
+     };
+     status.append(retry);
+    }
    }
    const target=body?.replyTo||r.sender;
    const everyone=recipients(body);
@@ -146,14 +165,19 @@ function wireMessage(r){
    $('replyAll').disabled=!data.capabilities?.drafts||!everyone;
    $('replyAll').title=everyone?'Reply All (Shift R)':'Reply All unavailable without complete recipients';
    $('replyAll').onclick=()=>{if(everyone)reply('',everyone)};
-   $('forward').disabled=!body||!data.capabilities?.drafts;
+   $('forward').disabled=!text||!data.capabilities?.drafts;
+   $('forward').title=text?'Forward (Shift F)':'Forward needs the original message text';
    $('forward').onclick=()=>compose({from,subject:'Fwd: '+r.subject,text:'\n\n---------- Forwarded message (text only) ----------\nFrom: '+r.sender+'\nDate: '+full(r.time)+'\nSubject: '+r.subject+'\n\n'+text});
    $('suggest').hidden=!canAssist();$('suggest').disabled=$('reply').disabled;
    $('suggest').onclick=async e=>{
     const b=e.currentTarget;b.disabled=true;b.textContent='Drafting…';
-    try{const v=await (globalThis.dayfoldAI?dayfoldAI.suggest(r):api('suggest',{id:r.id}));if(b.isConnected&&!$('dialog').open&&!$('reply').disabled)reply(v.text)}
-    catch{notice('Suggestion unavailable. Check AI settings.')}
-    finally{b.disabled=false;b.textContent='Suggest reply'}
+    const visible=()=>b.isConnected&&!b.hidden&&canAssist()&&!document.hidden&&!$('dialog').open&&
+     current()?.id===r.id&&!document.body.classList.contains('drawer')&&(!mobile()||document.body.classList.contains('reading'));
+    try{
+     const v=await (globalThis.dayfoldAI?dayfoldAI.suggest(r):api('suggest',{id:r.id}));
+     if(visible()&&!$('reply').disabled)reply(v.text);
+    }catch{if(visible())notice('Suggestion unavailable. Check AI settings.')}
+    finally{b.disabled=$('reply')?.disabled??true;b.textContent='Suggest reply'}
    };
  };
  $('reply').disabled=$('replyAll').disabled=$('forward').disabled=true;
@@ -169,12 +193,12 @@ function wireMessage(r){
    });
    message=job;
  }
- $('messageState').textContent='Loading message…';
+ status.textContent='Loading message…';
  const job=message;
  job.mount=why;
  job.promise.then(show).catch(()=>{
    if(message!==job)return;
-   message=null;show();
+   show();
  });
 }
 function openItem(id){
@@ -189,7 +213,7 @@ function todayBrief(){
  const groups=[['Needs a reply',inbox.filter(r=>r.needsReply)],['Returned',inbox.filter(r=>due(r)&&!r.needsReply)],['Needs attention',inbox.filter(r=>focus(r)&&!due(r)&&!r.needsReply)],['Routine · 30 days or older',inbox.filter(r=>r.routine)]];
  const summary=groups.filter(([,items])=>items.length).map(([title,items])=>{
   const buttons=items.slice(0,6).map(r=>{
-   const label=due(r)?'Due':pinned(r)?'Flagged':r.needsReply?'Reply':reasons[r.reason]||'Review';
+   const label=due(r)?'Due':pinned(r)?'Flagged':r.needsReply?'Needs reply':reasons[r.reason]||'Review';
    return '<button data-jump="'+esc(r.id)+'"><span class="brief-rows"><b class="clip">'+esc(name(r))+
     '</b><small class="clip">'+esc(r.subject||'(No subject)')+'</small></span><span class="meta">'+esc(label)+'</span></button>';
   });

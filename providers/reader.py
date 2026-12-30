@@ -238,14 +238,20 @@ class _Reader(_ReaderParser):
                 state['kind'] = _RD_KIND.get(tag, state['kind'])
             if tag in _RD_LAYOUT and _rd_action(attrs):
                 state['action_wrap'] = True
-            if tag == 'td':
-                state['cell'] = bool(attrs.get('bgcolor') or css.get('background-color')) and (
-                    'border-radius' in css or 'padding' in css)
+            if tag in ('table', 'td'):
+                fill = css.get('background-color') or css.get('background') or attrs.get('bgcolor')
+                painted = fill and fill not in ('none', 'transparent', 'inherit', 'initial', 'unset')
+                # A rounded, filled button can surround a paragraph or even
+                # another layout table. A padded newsletter cell alone is weak.
+                if painted and css.get('border-radius') not in (None, '', '0', '0px', 'none'):
+                    state['rounded'] = True
+                if tag == 'td':
+                    state['cell'] = bool(painted and 'padding' in css)
             if tag in ('p', 'li', 'blockquote', 'pre'):
                 state['cell'] = False
             if tag == 'a':
                 state['href'] = _rd_link(attrs.get('href', ''))
-                wrapper = state.get('cell') or state.get('action_wrap')
+                wrapper = state.get('cell') or state.get('action_wrap') or (state.get('rounded') and not self.runs)
                 state['button'] = bool(state['href']) and _rd_button(attrs, css, wrapper)
                 if state['button']:
                     self.flush()

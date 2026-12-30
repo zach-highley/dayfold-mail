@@ -251,7 +251,22 @@ const result=()=>({capabilities:{read:true,drafts:true,send:true},at:now,indexTi
  await native.locator('.pref-feedback').getByText('Saved').waitFor();await native.click('#dismiss');
  await native.locator('#suggest').waitFor();
  await native.click('#today');await native.getByText('TEST local brief',{exact:true}).waitFor();
- await native.click('#dismiss');await native.click('#suggest');
+ await native.click('#dismiss');
+ // Leaving the single-column reader cancels the intent to open a reply.
+ await native.setViewportSize({width:320,height:730});
+ await native.locator('.row').first().click();
+ await native.evaluate(()=>{
+  const real=dayfoldAI.suggest;
+  dayfoldAI.suggest=()=>new Promise(resolve=>{window.finishDraft=()=>{
+   dayfoldAI.suggest=real;resolve({text:'TEST late suggestion'});
+  }});
+ });
+ await native.click('#suggest');await native.click('#back');
+ await native.evaluate(()=>window.finishDraft());
+ await native.waitForFunction(()=>!document.getElementById('suggest').disabled);
+ assert.equal(await native.locator('dialog[open]').count(),0);
+ await native.locator('.row').first().click();
+ await native.click('#suggest');
  await native.locator('#text').waitFor();
  assert.equal(await native.inputValue('#text'),'TEST local reply');
  const calls=await native.evaluate(()=>window.calls);

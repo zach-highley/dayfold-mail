@@ -36,6 +36,11 @@ function validate(source) {
       requireField(typeof r[field]==='boolean');
       item[field]=r[field];
     }
+    // Older snapshots and transports without reminder support omit this bit.
+    if(Object.hasOwn(r,'protected')) {
+      requireField(typeof r.protected==='boolean'&&!(r.protected&&item.routine));
+      item.protected=r.protected;
+    }
     requireField(!item.header||/^[^\s<>@]+@[^\s<>@]+$/.test(item.header));
     requireField(!item.routine||(item.old&&!item.unread&&!item.priority&&!item.flagged&&!item.important));
     return item;

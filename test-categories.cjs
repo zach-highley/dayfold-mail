@@ -83,6 +83,35 @@ test('TEST an urgent preview protects the row independently of its category and 
   }
 });
 
+test('TEST source reminders survive subfilters, manual corrections and clearing a reply', () => {
+  const {validate} = require('./snapshot.cjs');
+  const {eligible} = require('./delivery-rules.cjs');
+  const {filterOnly,keepInInbox} = require('./public/inbox-policy.js');
+  const now=1800000000, prefs={revision:1,filterOnly:['updates.offers','personal']};
+  const base={...row,name:'TEST',sender:'noreply@example.test',subject:'Flash sale',snippet:'Shop now',
+    reason:'',header:'offer@example.test',time:now-31*86400,old:true,unread:false,
+    priority:false,important:false,flagged:false};
+  const accounts=[{id:row.account,address:'test@example.test',provider:'TEST'}];
+  for(const reminder of [false,true]) {
+    const {items}=validate({at:now,indexTime:now,accounts,items:[{...base,protected:reminder,routine:false}]});
+    for(const manual of [null,'personal']) {
+      const [result]=project(items,accounts,manual?[{id:row.id,manual,rev:1}]:[],[{id:row.id,state:'cleared',rev:1}]);
+      const view={...result,rev:0,star:false,done:false,later:0,keep:false};
+      assert.equal(result.category,manual||'updates');
+      assert.equal(result.needsReply,false);
+      assert.equal(result.protected,reminder);
+      assert.equal(filterOnly(view,prefs),!reminder);
+      assert.equal(keepInInbox(view,prefs,now),reminder);
+      assert.equal(keepInInbox({...view,done:true},prefs,now),false);
+      if(!manual) {
+        assert.equal(result.subfilter,'offers');
+        assert.equal(eligible(result,now),false);
+        assert.equal(eligible({...result,routine:true},now),!reminder);
+      }
+    }
+  }
+});
+
 test('TEST support can be answered, reopened and returned to automatic independently of category', () => {
   const {filterOnly} = require('./public/inbox-policy.js');
   const prefs = {revision:1, filterOnly:['support','personal']};

@@ -42,24 +42,27 @@ const refine = (() => {
  const keep=row=>inboxPolicy.keepInInbox(row,data?.delivery,now());
  const isArchive=row=>!!row?.done;
  const action=row=>isArchive(row)?'Move to Inbox':'Archive';
- function tabs(base,key){
-  let names,select;
-  if (key==='travel'){
-   const saved=new Set(base.map(trip));
-   const places=[...saved].sort((a,b)=>a==='Other travel'?1:b==='Other travel'?-1:a.localeCompare(b));
-   names=Object.fromEntries(places.map(value=>[value,value]));
-   select=trip;
-  }else if(Object.hasOwn(options,key)){
-   names=options[key];
-   select=row=>Object.hasOwn(names,row.subfilter)?row.subfilter:'other';
-  }else return {rows:base,html:''};
+ function tabs(base,key,matching=base){
+  const travel=key==='travel';
+  if(!travel&&!Object.hasOwn(options,key))return {rows:base,html:''};
+  const select=travel?trip:row=>Object.hasOwn(options[key],row.subfilter)?row.subfilter:'other';
+  // Unread narrows the results. Keep the category's tabs even at zero unread
+  // so reading the last match never switches to unrelated messages.
   const counts=new Map();
-  for(const row of base)counts.set(select(row),(counts.get(select(row))||0)+1);
+  if(matching!==base)for(const row of matching)counts.set(select(row),0);
+  for(const row of base){
+   const group=select(row);
+   counts.set(group,(counts.get(group)||0)+1);
+  }
   if(!counts.has(tab))tab='All';
-  const buttons=[['All','All'],...Object.entries(names).filter(([k])=>counts.has(k))];
+  const groups=travel?[...counts.keys()]
+   .sort((a,b)=>a==='Other travel'?1:b==='Other travel'?-1:a.localeCompare(b))
+   .map(place=>[place,place]):Object.entries(options[key]).filter(([k])=>counts.has(k));
+  const buttons=[['All','All'],...groups];
   const html=buttons.map(([k,label])=>{
    const n=k==='All'?base.length:counts.get(k);
-   return '<button data-tab="'+esc(k)+'" aria-pressed="'+(tab===k)+'" title="'+esc(label)+', '+n+' messages">'+
+   const description=esc(label)+', '+n.toLocaleString()+(onlyUnread?' unread':n===1?' message':' messages');
+   return '<button data-tab="'+esc(k)+'" aria-pressed="'+(tab===k)+'" aria-label="'+description+'" title="'+description+'">'+
     esc(label)+'<span aria-hidden="true">'+n.toLocaleString()+'</span></button>';
   }).join('');
   return {rows:tab==='All'?base:base.filter(row=>select(row)===tab),html};

@@ -33,9 +33,9 @@ const responsive=project(`
  <table width="1" height="1"><tr><td><img src="https://assets.example.test/pixel"></td></tr></table>
  <p>TEST print pickup</p>
  <table><tr><td class="invite" style="font-size:0px">
-   <a style="display:inline-block;padding:16px" href="${directions}">
+   <p><span><a style="display:inline-block;padding:16px" href="${directions}">
     <div>View the map</div><strong>and directions to the print studio</strong>
-   </a>
+   </a></span></p>
  </td></tr></table>`);
 const now=Math.floor(Date.now()/1000);
 const account={id:'a'.repeat(32),address:'alex@example.test',provider:'TEST'};

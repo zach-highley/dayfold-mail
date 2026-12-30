@@ -272,11 +272,12 @@ test('TEST real client handles unavailable on-device drafts and briefs without a
     return el.get(id);
   };
   Object.assign(f.ctx, {
-    $: get, current: () => f.ctx.all[0], match: () => true, due: () => false, focus: () => false,
+    $: get, mobile: () => false, current: () => f.ctx.all[0], match: () => true, due: () => false, focus: () => false,
     modal: () => get('dialog'), canAssist: () => true, notice: value => notices.push(value),
     compose: () => notices.push('unexpected composition'), load() {}, refreshAssistance() {}
   });
   f.ctx.document.querySelector = get;
+  f.ctx.document.body = {classList:{contains:()=>false}};
   f.handlers.suggest = () => { throw Error('TEST unavailable'); };
   f.handlers.brief = () => ({text: '  '});
   client.runInContext(f.ctx);
