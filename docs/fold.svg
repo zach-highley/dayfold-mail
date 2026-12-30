@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 400" fill="none">
+  <defs>
+    <linearGradient id="sun" x2=".1" y2="1">
+      <stop stop-color="#ffe595"/><stop offset="1" stop-color="#ffb437"/>
+    </linearGradient>
+    <linearGradient id="back" x2=".24" y2="1">
+      <stop stop-color="#accdff"/><stop offset="1" stop-color="#345dca"/>
+    </linearGradient>
+    <linearGradient id="left" x2="1" y2=".2">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#c5dcff"/>
+    </linearGradient>
+    <linearGradient id="right" x2=".7" y2="1">
+      <stop stop-color="#e1ecff"/><stop offset="1" stop-color="#8dbeff"/>
+    </linearGradient>
+    <linearGradient id="bow" x1=".1" y1="0" x2=".77" y2=".6">
+      <stop stop-color="#558eff"/><stop offset="1" stop-color="#1744ad"/>
+    </linearGradient>
+    <filter id="blur" x="-50%" y="-200%" width="200%" height="500%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="3" stitchTiles="stitch"/>
+    </filter>
+    <clipPath id="paper">
+      <path d="M39 171 193 196 263 81 335 168 524 99 421 285 194 315Z"/>
+      <circle cx="367" cy="123" r="104"/>
+    </clipPath>
+  </defs>
+  <circle cx="367" cy="123" r="104" fill="url(#sun)"/>
+  <g stroke="#1d52b4" stroke-width="2.4" stroke-linecap="round">
+    <path d="M134 80q13-3 22 5 3-12 15-16m5 37q9-4 16 2 2-9 12-12"/>
+  </g>
+  <path d="M86 333 411 277 489 295 204 351Z" fill="#769ae3" opacity=".32" filter="url(#blur)"/>
+  <path d="M39 171 229 198 287 265Z" fill="url(#back)"/>
+  <path d="M319 175 524 99 331 280Z" fill="url(#back)"/>
+  <path d="M166 234 263 81 245 261Z" fill="url(#left)" stroke="#dfeaff"/>
+  <path d="M263 81 402 245 245 261Z" fill="url(#right)"/>
+  <path d="M263 81 253 261 245 261Z" fill="#9eb8e3"/>
+  <path d="M39 171 421 285 194 315Z" fill="url(#bow)"/>
+  <path d="M39 171 421 285 218 235Z" fill="#86b7ff"/>
+  <path d="M194 315 291 246 421 285Z" fill="#0f368d"/>
+  <path d="M194 315 524 99 421 285Z" fill="url(#left)"/>
+  <path d="M194 315 524 99 235 296Z" fill="white"/>
+  <path d="M194 315 421 285 524 99 413 279Z" fill="#b0ceff"/>
+  <path d="M194 315 421 285 524 99" stroke="#709ce7" stroke-opacity=".5"/>
+  <g clip-path="url(#paper)" opacity=".13" style="mix-blend-mode:multiply">
+    <path d="M0 0h560v400H0Z" filter="url(#grain)"/>
+  </g>
+  <g stroke="#729adb" stroke-linecap="round" stroke-width="1.4">
+    <path d="m66 330 80-11m-47 26 110-13m221-23 78-10m-86 23 31-4m-247 40 102-12"/>
+  </g>
+</svg>

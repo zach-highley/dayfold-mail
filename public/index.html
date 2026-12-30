@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/paper.css"><link rel="stylesheet" href="/terminal.css">
+<title>Dayfold Mail</title>
+</head>
+<body>
+<main>
+<aside>
+  <div class="brand"><img src="/icon.svg" width="32" height="32" alt="">Dayfold<button id="closeMenu" aria-label="Close sidebar" data-icon="close"></button></div>
+  <div id="shortcuts"><button data-icon="priority" id="today">Today</button><button data-icon="edit" id="drafts">Drafts</button></div>
+  <nav id="views" aria-label="Mailboxes"></nav>
+  <div class="section">Accounts</div><nav id="accounts" aria-label="Accounts"></nav>
+  <footer><button id="settings" data-icon="settings">Settings</button><button id="layout" data-icon="panel">Appearance</button><button id="help" data-icon="keyboard">Controls & privacy</button><button id="sync" data-icon="refresh">Connecting…</button></footer>
+</aside>
+<button id="shade" aria-label="Dismiss sidebar"></button>
+<section id="list">
+ <header><button id="menu" aria-label="Show sidebar" data-icon="panel"></button><h1>Inbox</h1><span id="count"></span><button id="unread" title="Unread only" aria-label="Unread only" aria-pressed="false" data-icon="filter"></button><button id="compose" title="Compose (C)" aria-label="Compose" data-icon="edit"></button></header>
+ <div id="searchBox"><span data-icon="search"></span><input id="search" placeholder="Search all inboxes" type="search" autocomplete="off" autocapitalize="off" aria-label="Search all inboxes"><kbd>/</kbd></div>
+ <div id="tabs"></div>
+ <div id="warning" role="status" hidden></div>
+ <div id="rows" aria-label="Messages"></div>
+</section>
+<article>
+
+ <header id="tools">
+  <button id="back" data-icon="left">Inbox</button>
+  <button id="star" title="Pin in Inbox (F)" aria-label="Pin" data-icon="star"></button>
+  <button id="later" title="Later (H)" data-icon="clock">Later</button>
+  <button id="done" title="Done (E)" data-icon="check">Done</button>
+  <div class="space"></div>
+  <button id="prev" aria-label="Previous (K)" data-icon="up"></button><button id="next" aria-label="Next (J)" data-icon="down"></button>
+ </header>
+ <div id="reader"></div>
+ <div class="keys"><span><kbd>J</kbd> <kbd>K</kbd> Navigate</span><span><kbd>F</kbd> Pin</span><span><kbd>H</kbd> Later</span><span><kbd>E</kbd> Done</span><button id="commands">Commands <kbd>⌘ K</kbd></button></div>
+</article>
+</main>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/app.js"></script><script src="/compose.js"></script><script src="/client.js"></script>
+</body>
+</html>

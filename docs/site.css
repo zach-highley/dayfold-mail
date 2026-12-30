@@ -1,0 +1,109 @@
+:root {
+  --ink:#12213a;
+  --soft:#465673;
+  --blue:#164dcc;
+  --rule:#cbd6e6;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+  color:var(--ink);
+  background:#f7f9fd;
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+* { box-sizing:border-box }
+body,h1,h2,p,figure,fieldset { margin:0 }
+body { background:radial-gradient(ellipse 50% 32rem at 73% 16rem,#e2edff,transparent) }
+.wrap { width:min(1120px,89%); margin-inline:auto }
+.symbols { display:none }
+.sr,.skip:not(:focus) { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+.skip:focus { position:absolute; top:10px; left:5%; padding:10px; background:white }
+a { display:inline-flex; align-items:center; gap:7px; color:inherit; text-decoration:none; min-height:44px }
+a:hover { color:var(--blue) }
+a:focus-visible,input:focus-visible + span { outline:3px solid #1d61df; outline-offset:4px }
+svg { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round }
+header,footer,nav,.toolbar,.install,.brand { display:flex; align-items:center }
+header,footer,.toolbar,.install { justify-content:space-between }
+header,footer { padding-block:22px; font-size:15px; font-weight:550 }
+header { border-bottom:1px solid var(--rule) }
+.brand { gap:10px; font-size:24px; font-weight:650; letter-spacing:-.05em }
+nav { gap:clamp(22px,3vw,45px) }
+.hero { display:grid; grid-template-columns:54% 46%; align-items:center; padding:clamp(46px,5.2vw,84px) 0 }
+h1,h2 { font-family:var(--serif); font-weight:400; text-wrap:balance }
+h1 { font-size:clamp(56px,6.7vw,87px); line-height:.99; letter-spacing:-.06em }
+em { color:var(--blue) }
+p { color:var(--soft); text-wrap:pretty }
+.hero p { max-width:27em; font-size:clamp(17px,1.4vw,20px); margin:24px 0 28px; line-height:1.5 }
+.button {
+  color:#fff; background:var(--blue); font-weight:600; padding:14px 23px; border-radius:100px; gap:15px;
+  box-shadow:0 4px 8px #123da01c,inset 0 1px 2px #ffffff40;
+}
+.button:hover { color:white; background:#103ba1 }
+.note { font-size:14px; color:var(--soft); margin-inline-start:18px }
+.boat { width:105%; max-width:none; height:auto; display:block; margin-left:-2% }
+#layouts { scroll-margin-top:20px }
+.toolbar { margin-bottom:20px }
+h2 { font-size:clamp(32px,3.1vw,44px); line-height:1.1; letter-spacing:-.045em }
+fieldset:not([hidden]) { display:flex; min-width:0; border:1px solid var(--rule); border-radius:100px; background:#edf1f9; padding:4px }
+label { position:relative; display:block }
+input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }
+label span { font-weight:600; display:flex; align-items:center; justify-content:center; gap:9px; padding:0 20px; border-radius:100px; min-height:44px; font-size:15px; color:var(--soft) }
+label span::before { content:""; width:12px; height:12px; background:#3678f1; border-radius:50%; border:1px solid #12213a33 }
+label:nth-of-type(2) span::before { background:#2e3040 }
+label:last-child span::before { background:#edd4aa }
+label:hover span { color:var(--ink) }
+input:checked + span { background:white; box-shadow:0 1px 5px #25385d30; color:var(--ink); font-weight:600 }
+.screens { position:relative; display:flex; align-items:center; padding:3.3% 3.3% 5%; border-radius:24px; background:linear-gradient(150deg,#d0e2ff,#96bafa) }
+[data-layout=nightshift] .screens { background:linear-gradient(150deg,#687393,#23273d) }
+[data-layout=paper] .screens { background:linear-gradient(150deg,#efe1cc,#d6b991) }
+.screens img { display:block; height:auto; overflow:hidden; box-shadow:0 12px 32px #08183b30,0 0 0 1px #10285212 }
+.desktop { width:83%; border-radius:12px }
+.phone { width:23%; position:absolute; right:3.3%; bottom:5%; border-radius:10% / 5%; border:5px solid #152031 }
+figcaption { text-align:center; margin-top:14px; font-size:14px; color:var(--soft) }
+figcaption span { font:600 12px/1 monospace; padding:2px 5px; border:1px solid var(--rule); border-radius:4px; margin-right:3px }
+.features { display:grid; grid-template-columns:repeat(3,1fr); gap:5%; padding:clamp(64px,7vw,96px) 0 }
+article svg { width:32px; height:32px; color:var(--blue); margin-bottom:20px }
+article h2 { font-size:clamp(28px,2.5vw,36px); margin-bottom:14px }
+.install { gap:24px; padding:48px 0; border-block:1px solid var(--rule) }
+.install p { margin-top:8px }
+footer { padding:36px 0 54px }
+footer .brand { font-size:20px }
+@media (max-width:940px) {
+  .hero { grid-template-columns:58% 42% }
+  .hero p { max-width:93% }
+  .boat { width:114%; margin-left:-8% }
+  .features { gap:3% }
+  .toolbar { flex-wrap:wrap; gap:20px }
+  .install { flex-wrap:wrap }
+}
+@media (max-width:760px) {
+  .more { display:none }
+  header { padding:12px 0 }
+  .brand { font-size:21px; gap:8px }
+  .brand img { width:30px; height:30px }
+  .hero { grid-template-columns:1fr; text-align:center; padding:42px 0 20px }
+  h1 { font-size:clamp(40px,12vw,66px) }
+  .hero p { max-width:26em; margin:18px auto 22px }
+  .button { font-size:15px; padding:12px 20px }
+  .boat { margin:22px auto 0; width:min(84%,350px) }
+  .toolbar { flex-direction:column; gap:16px }
+  fieldset:not([hidden]) { width:min(100%,390px) }
+  label { flex:1 0 auto }
+  label span { padding:0 8px; font-size:14px; gap:6px }
+  label span::before { width:10px; height:10px }
+  .screens { padding:24px 0; justify-content:center }
+  .screens .desktop { display:none }
+  .phone { position:static; width:min(84%,360px) }
+  .features { grid-template-columns:1fr; gap:36px; padding:54px 0 }
+  article { padding-left:48px; position:relative }
+  article svg { position:absolute; left:0; top:0; width:28px; height:28px }
+  article h2 { margin-bottom:8px }
+  .install { padding:36px 0 }
+}
+@media (max-width:365px) {
+  .wrap { width:92% }
+  .note { margin-inline-start:8px }
+  nav { font-size:14px; gap:12px }
+  label span { font-size:13px; padding:0 5px }
+}
+@media (forced-colors:active) {
+  input:checked + span,.button { outline:2px solid currentColor; outline-offset:-2px }
+}

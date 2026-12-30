@@ -1,0 +1,31 @@
+# Local mail state and private provider configuration
+.local/
+.env
+.env.*
+credentials*.json
+client_secret*.json
+client*.json
+token*.json
+accounts.json
+inbox.json
+*.eml
+*.mbox
+*.sqlite*
+*.db
+*.db-*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+*.log
+
+# Runtime and test output
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+playwright-report/
+test-results/
+coverage/
+.DS_Store
