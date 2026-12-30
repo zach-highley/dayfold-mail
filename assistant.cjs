@@ -47,12 +47,7 @@ function current(snapshot,now) {
     now-snapshot.at>=-60&&now-snapshot.at<360&&
     now-snapshot.indexTime>=-60&&now-snapshot.indexTime<=3600;
 }
-function eligible(r,now) {
-  return r.routine===true&&r.categorySource!=='manual'&&r.categorySource!=='ai'&&!r.needsReply&&r.subfilter!=='service'&&r.old===true&&r.unread===false&&r.flagged===false&&
-    r.important===false&&r.priority===false&&!r.protected&&!r.reason&&
-    Number.isSafeInteger(r.time)&&r.time>0&&r.time<now-30*DAY&&
-    typeof r.header==='string'&&/^[^\s<>@]+@[^\s<>@]+$/.test(r.header);
-}
+const {eligible}=require('./delivery-rules.cjs');
 
 function prompts(rows,brief) {
   const task=brief
@@ -139,8 +134,12 @@ function assistant(file,choices,request=local) {
     let rows;
     if(brief){
       const ids=new Set(snapshot.items.map(r=>r.id));
-      const hidden=new Set(choices.list(ids).filter(c=>c.done||c.later>now).map(c=>c.id));
-      rows=snapshot.items.filter(r=>!hidden.has(r.id)&&r.time>now-7*DAY&&r.time<=now+60)
+      const saved=new Map(choices.list(ids).map(c=>[c.id,c]));
+      rows=snapshot.items.filter(r=>{
+        if(r.time<=now-7*DAY||r.time>now+60)return false;
+        const choice=saved.get(r.id)??{rev:0,done:0,later:0,star:0};
+        return inboxPolicy.keepInInbox({...r,...choice},snapshot.delivery,now);
+      })
         .sort((a,b)=>b.time-a.time).slice(0,12);
       if(!rows.length)return ok({text:'No recent inbox previews.'});
     }else{

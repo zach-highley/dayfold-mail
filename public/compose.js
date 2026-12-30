@@ -7,6 +7,7 @@ async function api(action,value={},background=false){
    if(background&&new Blob([body]).size<=60000)options.keepalive=true;
  }
  const res=await fetch('/api/'+action,options);
+ if(res.status===401&&data?.isolated)location.replace('/');
  if(!res.ok)throw Error(res.status);
  return res.json();
 }
@@ -41,9 +42,13 @@ function compose(initial={},local){
  const field=(key,extra='')=>'<div class="compose-field"><label for="'+key+'">'+composeLabels[key]+'</label>'+
   '<input id="'+key+'" '+(key==='subject'?'':'inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false"')+
   ' autocomplete="off">'+extra+'</div>';
+ const confined=data.isolated===true;
+ const allowedRecipients=confined?data.accounts.map(item=>item.address.toLowerCase()):[];
+ const restriction=confined?'<div id="testRecipients">TEST mail stays between these accounts. Use test content only.'+
+   '<div>'+allowedRecipients.map(a=>'<button type="button" data-recipient="'+esc(a)+'">'+esc(a)+'</button>').join('')+'</div></div>':'';
  const d=composeSheet(thread?'Reply':initial.id?'Edit draft':'New message',
   '<button id="review" class="primary" aria-label="Review before sending">Review</button>',
-  '<section class="compose-scroll"><div class="compose-fields">'+
+  '<section class="compose-scroll">'+restriction+'<div class="compose-fields">'+
   '<div class="compose-field"><label for="from">From</label><select id="from">'+
     data.accounts.map(a=>'<option>'+esc(a.address)+'</option>').join('')+'</select></div>'+
   field('to','<button id="showCopies" aria-controls="copies" aria-expanded="false">Cc, Bcc</button>')+
@@ -65,6 +70,16 @@ function compose(initial={},local){
    el.value=Array.isArray(initial[k])?initial[k].join(', '):initial[k]||
      (k==='from'?data.accounts.find(a=>a.id===view)?.address||data.accounts[0].address:'');
  }
+ if(confined)$('testRecipients').onclick=e=>{
+  const address=e.target.closest('[data-recipient]')?.dataset.recipient;
+  if(!address||fields.to.disabled||fields.to.readOnly||finishing)return;
+  const values=read().to;
+  if(!values.some(v=>v.toLowerCase()===address)){
+   fields.to.value=[...values,address].join(', ');
+   fields.to.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  fields.to.focus();
+ };
  function expand(){
   $('copies').hidden=false;copies.hidden=true;copies.setAttribute('aria-expanded','true');
  }
@@ -98,7 +113,8 @@ function compose(initial={},local){
  const listeners=new AbortController();
  const stop=()=>{clearTimeout(timer);listeners.abort()};
  const unsupported=()=>!!files.count&&!rich();
- const blocked=()=>unsupported()&&(conflict||initial.from!==fields.from.value||files.items.some(f=>!f.id));
+ const outsideRoom=()=>confined&&['to','cc','bcc'].some(key=>read()[key].some(a=>!allowedRecipients.includes(a.toLowerCase())));
+ const blocked=()=>outsideRoom()||(unsupported()&&(conflict||initial.from!==fields.from.value||files.items.some(f=>!f.id)));
  function update(note=''){
    if(!active())return;
    const sender=account(),allowed=rich(),enabled=sender&&data.capabilities?.send&&(!data.senders||data.senders.includes(sender.id));
@@ -111,13 +127,14 @@ function compose(initial={},local){
    fields.from.disabled=busy;
    dismiss.disabled=busy;copies.disabled=finishing;
    const missing=!!threaded()&&!target();
-   save.disabled=busy||blocked();review.disabled=busy||unsupported()||missing||conflict||!enabled;
+   const outside=outsideRoom();
+   save.disabled=busy||blocked();review.disabled=busy||unsupported()||missing||conflict||!enabled||outside;
    manage.hidden=!!enabled&&allowed;manage.disabled=busy||conflict||blocked();
    detach.hidden=!missing;detach.disabled=busy;
    save.textContent=conflict?'Save as new draft':failed?'Retry save':'Save draft';
    status.textContent=note||(pending?'Saving…':dirty()?'Unsaved changes':saved?'Draft saved':'');
    threadInfo.textContent=missing?'The original thread is unavailable. Keep the draft or switch to a new message.':threaded()?'Reply threading requested.':initial.replyId?'This will be sent as a new message.':'';
-   problem.textContent=copyError?'A saved file is unavailable at this revision. Keep this draft open. Remove the unavailable file only if you want to save without it.':
+   problem.textContent=outside?'Only the TEST addresses above can receive mail here.':copyError?'A saved file is unavailable at this revision. Keep this draft open. Remove the unavailable file only if you want to save without it.':
     conflict?'Changed on another device. Save your edits as a separate draft.':
     failed?'Not saved. Check your connection and retry.':
     unsupported()?'Choose a sender that supports files or remove the attachments.':
@@ -244,7 +261,7 @@ function reviewSend(receipt,draft,local){
   '<h3 class="review-subject" dir="auto">'+esc(body.subject)+'</h3>'+
   '<div id="attachedFiles"></div><div id="fileStatus" role="status"></div>'+
   '<div class="review-body" dir="auto">'+esc(body.text)+'</div></section>'+
-  '<div class="compose-foot"><span>Check recipients and content before sending.</span>'+
+  '<div class="compose-foot"><span>'+(data.isolated?'TEST delivery stays in this workspace.':'Check recipients and content before sending.')+'</span>'+
   '<button id="confirm" class="primary">Send now</button></div>');
  composeFiles.review(body.attachments||[],draft);
  $('dismiss').textContent='Keep draft';$('edit').onclick=e=>{if(e.detail<2)compose(draft,local)};
@@ -255,7 +272,11 @@ function reviewSend(receipt,draft,local){
    let state='unknown';
    try{state=(await api('submit',{token,confirm:'send-once'})).state}
    catch(e){if(e.message==='409')state='held'}
-   if(state==='accepted'){d.close();notice('Accepted for delivery');return}
+   if(state==='accepted'){
+    d.close();notice(data.isolated?'Delivered to the TEST mailbox':'Accepted for delivery');
+    if(data.isolated)load(true);
+    return;
+   }
    modal('Check before retrying','<p>'+(state==='held'?'This approval expired, changed, or matches a recent submission. ':'Delivery is unconfirmed. ')+
      'Check Sent and Outbox before trying again. Dayfold won’t retry.</p>');
  };

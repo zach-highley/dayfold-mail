@@ -7,20 +7,36 @@ const fs=require('node:fs');
 const engine=process.env.ENGINE||'chromium';
 const origin='https://mail.example.test',remote='https://assets.example.test/studio.png';
 const reserve='https://events.example.test/workshop?event=first-light&seats=2';
-const plain='Join us for a morning of printmaking. Reserve your place at '+reserve;
+const plain='Join us for a morning of printmaking. Reserve your place at '+reserve+
+ '\n\n'+('TEST workshop details, arrival times and access instructions.\n'.repeat(25));
 const python='import json,sys; from providers.reader import reader_blocks; print(json.dumps(reader_blocks(sys.stdin.read(), {"harbor@example.test":"1.2"})))';
-const blocks=JSON.parse(execFileSync('python3',['-B','-c',python],{cwd:__dirname,input:`
-  <html><body><div class="preheader">TEST hidden preview</div>
+const project=input=>JSON.parse(execFileSync('python3',['-B','-c',python],{cwd:__dirname,input}));
+const blocks=project(`
+  <html><body><div id="mcPreviewText">TEST hidden preview</div>
   <table role="presentation"><tr><td>
     <img width="680" src="cid:harbor@example.test" alt="Sunrise across the harbor">
     <h1>First light on the water</h1>
     <p>Learn to cut and print a coastal landscape in two colors. We’ll bring the tools, ink and fresh coffee.</p>
     <p><strong>Saturday, January 16</strong> · 9–11 am<br>Pier 8 Print Studio · East Wharf</p>
-    <a style="background:#06c;padding:14px" href="${reserve.replace('&','&amp;')}"><span>Reserve</span> your place</a>
+    <table class="mcnButtonContentContainer" style="border-radius:8px;background-color:#0356ce">
+     <tr><td class="mcnButtonContent"><a class="mcnButton" style="font-weight:bold;color:white"
+       href="${reserve.replace('&','&amp;')}"><span>Reserve</span> your place</a></td></tr>
+    </table>
     <p>Bringing a friend? <a href="https://events.example.test/details">See workshop details</a></p>
     <img width="36" height="36" src="${remote}" alt="Studio mark">
     <img width="1" height="1" src="https://assets.example.test/pixel">
-  </td></tr></table></body></html>`}));
+  </td></tr></table></body></html>`);
+const directions='https://events.example.test/map';
+const responsive=project(`
+ <style>.invite a{font-size:18px}</style>
+ <div class="preheader"><a class="mcnButton" href="${directions}">TEST hidden</a></div>
+ <table width="1" height="1"><tr><td><img src="https://assets.example.test/pixel"></td></tr></table>
+ <p>TEST print pickup</p>
+ <table><tr><td class="invite" style="font-size:0px">
+   <a style="display:inline-block;padding:16px" href="${directions}">
+    <div>View the map</div><strong>and directions to the print studio</strong>
+   </a>
+ </td></tr></table>`);
 const now=Math.floor(Date.now()/1000);
 const account={id:'a'.repeat(32),address:'alex@example.test',provider:'TEST'};
 const items=[
@@ -95,7 +111,7 @@ async function exercise(browser,phone){
  const width=phone?390:1440,height=phone?844:940;
  const context=await browser.newContext({viewport:{width,height},hasTouch:phone,isMobile:phone,
   colorScheme:phone?'dark':'light',serviceWorkers:'block'});
- const p=await context.newPage(),errors=[],parts=[],pictures=[];
+ const p=await context.newPage(),errors=[],parts=[],pictures=[],choices=[];
  p.setDefaultTimeout(5500);
  p.on('pageerror',e=>errors.push(e.message));
  context.on('page',()=>errors.push('Unexpected new window'));
@@ -113,7 +129,8 @@ async function exercise(browser,phone){
   ]}],attachments:[]},
   {text:'TEST restricted link',blocks:[{kind:'p',runs:[
    {text:'TEST copy only',href:origin+'/details'}
-  ]}],attachments:[]}
+  ]}],attachments:[]},
+  {text:'TEST print pickup',blocks:responsive,attachments:[]}
  ];
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),k=url.pathname;
@@ -135,7 +152,13 @@ async function exercise(browser,phone){
    return route.fulfill({json:{...bodies[i],replyTo:items[i].sender,to:[account.address],cc:[]}});
   }
   if(k==='/api/settings'||k==='/api/preferences')return route.fulfill({json:{ai:false,available:false,cleanup:false}});
-  if(k==='/api/inbox'||k==='/api/status')return route.fulfill({json:snapshot});
+  if(k==='/api/choice'){
+   const change=req.postDataJSON();
+   if(change.id!==items[0].id||!change.star||change.rev||choices.length)return reject();
+   choices.push({...change,rev:1});
+   return route.fulfill({json:{}});
+  }
+  if(k==='/api/inbox'||k==='/api/status')return route.fulfill({json:{...snapshot,choices}});
   if(req.method()!=='GET'||!/^\/(?:[\w.-]+)?$/.test(k))return reject();
   const file=path.join(__dirname,'public',k==='/'?'index.html':k);
   return fs.existsSync(file)?route.fulfill({path:file}):reject();
@@ -176,6 +199,7 @@ async function exercise(browser,phone){
   await launch();
   assert.equal(await p.textContent('.mail-story h3'),'First light on the water');
   assert.equal(await p.textContent('.mail-action'),'Reserve your place');
+  assert(!(await p.textContent('.mail-story')).includes('TEST hidden'));
   assert.equal(await p.locator('.mail-story a').count(),0);
   assert.equal(await p.locator('.mail-picture').count(),1);
   assert.deepEqual(parts,['1.2']);
@@ -200,9 +224,24 @@ async function exercise(browser,phone){
   assert.equal(await p.textContent('#webAddress'),reserve);
   await verifyLink(p,'#openAddress',reserve);
   await p.click('#dismiss');
+  // Same-message updates preserve the open document and its picture consent.
+  await p.setViewportSize({width,height:520});
+  const scroll=()=>p.locator('#reader').evaluate(el=>el.scrollTop);
+  await p.locator('#reader').evaluate(el=>{el.scrollTop=160});
+  assert.equal(await scroll(),160);
+  await p.evaluate(()=>load(true));
+  assert.equal(await scroll(),160);
+  assert(!await p.isVisible('#loadPictures'));
+  await loaded('Studio mark');
   await p.click('#viewMode');
   assert((await p.textContent('.preview')).includes('morning of printmaking'));
   assert(!await p.isVisible('.mail-story'));
+  await p.locator('#reader').evaluate(el=>{el.scrollTop=240});
+  await p.click('#star');await p.locator('#toast button').waitFor();
+  assert.equal(choices.length,1);
+  assert.equal(await scroll(),240);
+  assert.equal(await p.textContent('#viewMode'),'Formatted');
+  await p.setViewportSize({width,height});
   await p.click('.preview .message-url');
   assert.equal(await p.textContent('#webAddress'),reserve);
   await p.click('#dismiss');await p.click('#viewMode');
@@ -214,6 +253,21 @@ async function exercise(browser,phone){
   await open(2);await p.getByText('TEST safe label',{exact:false}).waitFor();
   assert.equal(await p.locator('.mail-story a,.mail-story button,.mail-story img').count(),0);
   assert.equal(await p.textContent('.picture-slot'),'TEST missing file');
+  await p.setViewportSize({width:phone?320:1920,height});
+  await open(4);
+  await p.locator('.mail-action').waitFor();
+  assert.equal(await p.locator('.mail-action').count(),1);
+  assert.equal(await p.textContent('.mail-action'),'View the map and directions to the print studio');
+  assert.equal(await p.locator('.picture-consent,.picture-slot').count(),0);
+  const column=await p.locator('.preview').boundingBox();
+  assert(phone?column.width>=276:column.width<=600,'Appropriate message width at '+(phone?320:1920));
+  if(phone)await p.evaluate(()=>document.documentElement.style.fontSize='120%');
+  assert(await p.evaluate(()=>['#reader','.mail-story','.mail-action'].every(s=>{
+   const el=document.querySelector(s);return el.scrollWidth<=el.clientWidth+1;
+  })));
+  await p.click('.mail-action');await verifyLink(p,'#openAddress',directions);
+  await p.click('#dismiss');
+  await p.setViewportSize({width,height});
   await p.addInitScript(()=>{globalThis.dayfoldExternalLinks=true;globalThis.dayfoldPictures=true});
   await launch(true);
   await verifyLink(p,'.mail-action',reserve);

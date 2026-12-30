@@ -26,7 +26,7 @@ private struct MailCommands: Commands {
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { session?.activate(.settings) }
                 .keyboardShortcut(",", modifiers: .command)
-                .disabled(session?.ready != true)
+                .disabled(session?.canPerform(.settings) != true)
             Button("Server settings…") { session?.showServer = true }
                 .disabled(session == nil)
         }
@@ -34,10 +34,25 @@ private struct MailCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Compose") { session?.activate(.compose) }
                 .keyboardShortcut("n")
-                .disabled(session?.ready != true)
+                .disabled(session?.canPerform(.compose) != true)
             Button("Commands") { session?.activate(.commands) }
                 .keyboardShortcut("k")
-                .disabled(session?.ready != true)
+                .disabled(session?.canPerform(.commands) != true)
+        }
+        CommandMenu("Message") {
+            Button("Reply") { session?.activate(.reply) }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(session?.canPerform(.reply) != true)
+            Button("Reply All") { session?.activate(.replyAll) }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(session?.canPerform(.replyAll) != true)
+            Button("Forward") { session?.activate(.forward) }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(session?.canPerform(.forward) != true)
+            Divider()
+            Button("Get Mail") { session?.activate(.sync) }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(session?.canPerform(.sync) != true)
         }
     }
 }
@@ -83,97 +98,6 @@ struct RootView: View {
                     .overlay { Image("Fold").resizable().scaledToFit().frame(width: 128) }
             }
         }
-    }
-}
-
-private struct ConnectionForm: View {
-    let initial: String
-    let managed: Bool
-    let commit: (String) -> Void
-    @State private var draft: String
-    @Environment(\.dismiss) private var dismiss
-
-    init(initial: String, managed: Bool, commit: @escaping (String) -> Void) {
-        self.initial = initial
-        self.managed = managed
-        self.commit = commit
-        _draft = State(initialValue: initial)
-    }
-
-    private var help: String {
-        if managed && initial.isEmpty { return "Your managed server address is invalid. Contact your administrator." }
-        if managed { return "Your organization manages this address." }
-        #if os(macOS)
-        return "Use the HTTPS address of your Dayfold server. A local server on this Mac can use HTTP on localhost."
-        #else
-        return "Use the HTTPS address of your Dayfold server. Connect to its private network first."
-        #endif
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 22) {
-                Image("Fold").resizable().scaledToFit().frame(maxWidth: 226).accessibilityHidden(true)
-                VStack(spacing: 10) {
-                    Text(initial.isEmpty ? "Dayfold" : "Mail server")
-                        .font(.system(size: 40, weight: .semibold, design: .serif))
-                    Text(help).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
-                if !managed {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Server address").font(.subheadline.weight(.medium))
-                        TextField("https://mail.example.org", text: $draft)
-                            #if os(iOS)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.URL)
-                            #endif
-                            .autocorrectionDisabled()
-                            .textFieldStyle(.plain)
-                            .padding(14)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-                            .onSubmit { connect() }
-                        if !draft.isEmpty && ServerOrigin(draft) == nil {
-                            Text("Enter only a server address and optional port. Omit paths, passwords and query parameters.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                    }
-                    Button(action: connect) {
-                        Text(initial.isEmpty ? "Connect" : "Reconnect").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(ServerOrigin(draft) == nil)
-                    Text("Dayfold saves the address on this device. The web session ends when the app quits or you disconnect.")
-                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                } else if !initial.isEmpty {
-                    Text(initial).textSelection(.enabled)
-                }
-                if !initial.isEmpty {
-                    HStack(spacing: 24) {
-                        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                        if managed {
-                            Button("Restart session") { commit(initial) }
-                        } else {
-                            Button("Disconnect", role: .destructive) { commit("") }
-                        }
-                    }
-                }
-                HStack(spacing: 24) {
-                    Link("Privacy", destination: URL(string: "https://zach-highley.github.io/dayfold-mail/privacy.html")!)
-                    Link("Support", destination: URL(string: "https://zach-highley.github.io/dayfold-mail/support.html")!)
-                }
-                .font(.callout)
-            }
-            .frame(maxWidth: 390).padding(28).frame(maxWidth: .infinity)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(LinearGradient(colors: [.blue.opacity(0.09), .clear], startPoint: .top, endPoint: .bottom))
-        #if os(macOS)
-        .frame(minWidth: 470, minHeight: 510, idealHeight: 640)
-        #endif
-    }
-
-    private func connect() {
-        if let origin = ServerOrigin(draft) { commit(origin.authority) }
     }
 }
 
@@ -246,7 +170,7 @@ private struct Inbox: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     shortcuts
                     Button("Compose", systemImage: "square.and.pencil") { session.activate(.compose) }
-                        .disabled(!session.ready).help("Compose (⌘N)")
+                        .disabled(!session.canPerform(.compose)).help("Compose (⌘N)")
                     reload
                 }
                 #else
@@ -303,19 +227,20 @@ private struct Inbox: View {
 
     @ViewBuilder private var shortcuts: some View {
         Button("Daily Brief", systemImage: "sun.max") { session.activate(.today) }
-            .disabled(!session.ready).help("Daily Brief")
+            .disabled(!session.canPerform(.today)).help("Daily Brief")
         Button("Commands", systemImage: "command") { session.activate(.commands) }
-            .disabled(!session.ready).help("Commands (⌘K)")
+            .disabled(!session.canPerform(.commands)).help("Commands (⌘K)")
         #if os(iOS)
+        Button("Get Mail", systemImage: "tray.and.arrow.down") { session.activate(.sync) }
+            .disabled(!session.canPerform(.sync))
         Button("Server settings", systemImage: "network") { request(.settings) }
         #endif
     }
 
     private var reload: some View {
         Button("Reload", systemImage: "arrow.clockwise") { request(.reload) }
-            .keyboardShortcut("r", modifiers: .command)
             .disabled(session.loading && session.problem == nil)
-            .help("Reload (⌘R)")
+            .help("Reload the entire page")
     }
 }
 

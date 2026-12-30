@@ -118,3 +118,7 @@ dialog.composer[open]{
 .compose-foot #confirm{margin-left:auto;flex:none}
 .compose-foot:has(#confirm){flex-wrap:nowrap;padding-inline:var(--compose-pad)}
 .compose-foot:has(#confirm) span{line-height:1.4}
+
+#testRecipients{padding-block:10px;font-size:.9rem;color:var(--sub);line-height:1.45}
+#testRecipients div{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:8px}
+#testRecipients button{background:var(--soft);color:var(--blue);font-size:.9rem;overflow-wrap:anywhere}

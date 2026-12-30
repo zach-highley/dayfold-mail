@@ -12,7 +12,16 @@ test('TEST integrated local server, restrictions and failed refresh',async()=>{
  const app=await start(link,root,0);
  try{
   const headers={'X-Inbox':'1'};
-  assert.equal((await fetch(app.origin)).status,200);
+  for(const method of ['GET','HEAD']){
+   const response=await fetch(app.origin,{method});
+   assert.equal(response.status,200);
+   assert.equal(response.headers.get('x-dayfold-protocol'),'1');
+   assert.match(response.headers.get('content-type'),/^text\/html/);
+   assert.equal((await response.text()).length===0,method==='HEAD');
+  }
+  const other=await fetch(app.origin,{method:'HEAD',headers:{origin:'https://not-allowed.example.test'}});
+  assert.equal(other.status,403);
+  assert.equal(other.headers.get('x-dayfold-protocol'),null);
   const url=app.origin+'/api/inbox';
   assert.equal((await fetch(url)).status,403);
   assert.equal((await fetch(url,{headers:{...headers,origin:'https://example.test'}})).status,403);

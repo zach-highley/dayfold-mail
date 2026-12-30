@@ -14,7 +14,7 @@ struct ServerOrigin: Equatable {
               parts.query == nil, parts.fragment == nil,
               ["", "/"].contains(parts.percentEncodedPath),
               (1...65535).contains(parts.port ?? 443),
-              host == "[::1]" || host.range(of: #"^[a-z0-9.-]+$"#, options: .regularExpression) != nil
+              Self.validHost(host)
         else { return nil }
 
         #if os(macOS)
@@ -32,6 +32,16 @@ struct ServerOrigin: Equatable {
         authority = parts.port == defaultPort ? base : spelled
         guard let canonical = URL(string: authority + "/") else { return nil }
         url = canonical
+    }
+
+    private static func validHost(_ host: String) -> Bool {
+        if host == "[::1]" { return true }
+        let name = host.hasSuffix(".") ? host.dropLast() : host[...]
+        return !name.isEmpty && name.utf8.count <= 253 &&
+            name.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { label in
+                (1...63).contains(label.utf8.count) && !label.hasPrefix("-") && !label.hasSuffix("-") &&
+                    label.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }
+            }
     }
 
     func allows(_ url: URL?) -> Bool {

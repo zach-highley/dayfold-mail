@@ -2,6 +2,11 @@
 .connectionPanel .identity b {font-weight:520}
 .connectionPanel .external {text-decoration:none; color:var(--blue);font-weight:550}
 .connectionPanel .external svg:last-child {transform:none}
+.connectionPanel .external:hover {text-decoration:underline}
+.connectionPanel :is(.external,button):focus-visible {outline:2px solid var(--blue);outline-offset:-3px}
+.connectionPanel .test-addresses {padding:0;margin:0;list-style:none}
+.connectionPanel .test-addresses .identity {user-select:text}
+.connectionPanel :is([data-action=status],[data-action=logout]) {color:var(--blue);font-weight:520}
 .connectionPanel .pref-row code {font-size:.82rem;word-break:break-all;user-select:all;line-height:1.5}
 .connectionPanel .form-field {display:flex;flex-wrap:wrap}
 .connectionPanel .form-field input,.connectionPanel select {

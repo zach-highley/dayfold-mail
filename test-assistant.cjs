@@ -228,3 +228,30 @@ test('TEST previous read flags and delivery exceptions cannot silently enable cl
  assert.equal(f.tick(),1);
  assert.deepEqual((await f.run('history')).value,[{id:makeId(1),rev:1,at:now}]);
 });
+
+test('TEST classifier safety beats a stale routine flag and keeps manual corrections intact',async t=>{
+  const {project}=require('./categories.cjs');
+  const inputs=[
+    row(1,{subject:'Your statement',snippet:'Minimum amount due by Friday.'}),
+    row(2,{subject:'Flash sale',snippet:'Your account was locked after a suspicious login.'}),
+    row(3,{subject:'I cannot access my subscription'}),
+    row(4,{subject:'A receipt for TEST'}),
+    row(5,{subject:'Flash sale'}),
+    row(6,{subject:'Flash sale'})
+  ];
+  const f=fixture(t,project(inputs,[],[{id:makeId(5),manual:'updates'}]));
+  await f.set(false,true);
+  assert.equal(f.tick(),1);
+  assert.deepEqual((await f.run('history')).value,[{id:makeId(6),rev:1,at:now}]);
+});
+
+test('TEST the brief respects Filter only and retains reminders on flagged rows',async t=>{
+  const promo={category:'updates',subfilter:'offers',categorySource:'rules',time:now-1};
+  const f=fixture(t,[row(1,promo),row(2,{...promo,flagged:true}),row(3,{...promo,protected:true})]);
+  await f.set(true,false);
+  f.snapshot.delivery={revision:1,filterOnly:['updates.offers']};
+  assert.equal(f.choices.set({id:makeId(2),star:false,done:false,later:now+30,rev:0},f.ids,now),200);
+  assert.equal((await f.run('brief')).status,200);
+  const previews=JSON.parse(f.calls.at(-1).body.messages[1].content);
+  assert.deepEqual(previews.map(item=>item.name),['TEST 2','TEST 3']);
+});

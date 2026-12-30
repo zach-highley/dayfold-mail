@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {compileQuery}=require('./public/search.js');
+const {compileQuery,unreadQuery}=require('./public/search.js');
 test('TEST quoted filters, account scope, negation, dates, unknown terms',()=>{
  const row={name:'First Last',sender:'one@example.test',subject:'TEST Monday hello',
    search:'first last one@example.test test monday hello',time:+new Date('2025-05-01T12:00:00')/1000,unread:true};
@@ -19,4 +19,9 @@ test('TEST named filters, merged flags, previous pin queries, and automatic fall
  assert(check('category:"Business Support" is:flagged'));
  delete row.category;
  assert(check('category:other'));
+});
+
+test('TEST every unread-only query gets the same automatic read protection',()=>{
+ for(const q of ['-is:read','is:UNREAD','category:news -is:"read"','"is:unread"'])assert.equal(unreadQuery(q),true);
+ for(const q of ['is:read','is:archived','-is:unread','subject:"is:unread"',''])assert.equal(unreadQuery(q),false);
 });

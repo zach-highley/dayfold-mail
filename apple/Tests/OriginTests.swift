@@ -7,6 +7,8 @@ struct OriginTests {
         let origin = ServerOrigin(" https://MAIL.example.test:443/ ")!
         precondition(origin.authority == "https://mail.example.test")
         let inputs = [
+            "https://.", "https://..", "https://-host.example", "https://host..example",
+            "https://mail-" + String(repeating: "a", count: 64) + ".test",
             "file:///etc", "http://mail.example.test", "https://", "https://example.test/mail",
             "https://mail.example.test/#inbox", "https://mail.example.test?account=any",
             "https://user@example.test", "https://user:pass@example.test", "https://example.test:0",

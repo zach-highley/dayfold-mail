@@ -10,6 +10,9 @@ _RD_FLOW = set("p address article aside body center div dl dt dd figure figcapti
                "table caption tbody thead tfoot tr td th ul ol".split())
 _RD_KIND = dict(h1='h1', h2='h2', h3='h3', h4='h3', h5='h3', h6='h3', li='li', blockquote='quote', pre='pre')
 _RD_DROP = _rd.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b\u202a-\u202e\u2066-\u2069\ufeff]')
+_RD_ACTION = _rd.compile(r'(?:^|[\s_-])(?:(?:mcn?|mce|mj)?button(?:content(?:container)?|link)?|btn|cta)'
+                         r'(?=$|[\s_-])', _rd.I)
+_RD_LAYOUT = {'table', 'tr', 'td', 'th', 'div', 'center'}
 
 
 def _rd_link(value, image=False):
@@ -84,7 +87,7 @@ def _rd_style(attrs):
     result = {}
     for item in attrs.get('style', '').lower().split(';'):
         key, _, value = item.partition(':')
-        result[key.strip()] = value.replace('!important', '').strip()
+        result[key.strip()] = _rd.sub(r'!\s*important\s*$', '', value).strip()
     return result
 
 
@@ -93,16 +96,24 @@ def _rd_hidden(tag, attrs, css):
     return (tag in _RD_HIDE or 'hidden' in attrs or css.get('display') == 'none' or
             css.get('visibility') in ('hidden', 'collapse') or
             _rd.fullmatch(r'0(?:\.0+)?', css.get('opacity', '')) or
-            _rd.search(r'\bpre[-_]?header\b|\bpreview[-_]?text\b', name, _rd.I) or
+            _rd.search(r'(?:^|[\s_-])(?:mcn?|mce)?(?:pre[-_]?header(?:[-_]?text)?|preview[-_]?text)(?=$|[\s_-])', name, _rd.I) or
+            tag in _RD_LAYOUT and all(_rd.fullmatch(r'[012](?:px)?', css.get(k, attrs.get(k, '')).strip())
+                                      for k in ('width', 'height')) or
             any(css.get(k) in ('0', '0px') for k in ('max-height', 'height')) and css.get('overflow') == 'hidden')
 
 
-def _rd_button(attrs, css, cell):
+def _rd_action(attrs):
     name = attrs.get('class', '') + ' ' + attrs.get('id', '')
-    return bool(cell or attrs.get('role', '').lower() == 'button' or
-                _rd.search(r'\b(?:button|btn|cta)\b', name, _rd.I) or
-                any(k in css for k in ('background', 'background-color', 'border-radius')) or
-                'padding' in css and css.get('display') in ('inline-block', 'block'))
+    return attrs.get('role', '').lower() == 'button' or bool(_RD_ACTION.search(name))
+
+
+def _rd_button(attrs, css, cell):
+    def defined(key):
+        return css.get(key, '') not in ('', '0', '0px', 'transparent', 'none', 'inherit', 'initial', 'unset')
+
+    return bool(cell or _rd_action(attrs) or
+                any(defined(k) for k in ('background', 'background-color', 'border-radius')) or
+                defined('padding') and css.get('display') in ('inline-block', 'block'))
 
 
 class _Reader(_ReaderParser):
@@ -220,17 +231,31 @@ class _Reader(_ReaderParser):
             if len(self.blocks) > 2048:
                 raise ValueError
         elif tag not in _RD_VOID:
-            if tag in _RD_KIND or tag in _RD_FLOW:
+            if state.get('button') and tag in _RD_FLOW:
+                self.handle_data(' ')
+            elif tag in _RD_KIND or tag in _RD_FLOW:
                 self.flush()
                 state['kind'] = _RD_KIND.get(tag, state['kind'])
+            if tag in _RD_LAYOUT and _rd_action(attrs):
+                state['action_wrap'] = True
             if tag == 'td':
                 state['cell'] = bool(attrs.get('bgcolor') or css.get('background-color')) and (
                     'border-radius' in css or 'padding' in css)
+            if tag in ('p', 'li', 'blockquote', 'pre'):
+                state['cell'] = False
             if tag == 'a':
                 state['href'] = _rd_link(attrs.get('href', ''))
-                state['button'] = bool(state['href']) and _rd_button(attrs, css, state.get('cell'))
+                wrapper = state.get('cell') or state.get('action_wrap')
+                state['button'] = bool(state['href']) and _rd_button(attrs, css, wrapper)
+                if state['button']:
+                    self.flush()
+                    # Responsive tables often zero the parent font to remove gaps.
+                    # Recover only a linked action, never an explicitly hidden element.
+                    if state.get('layout_zero'):
+                        state['zero'] = False
             if 'font-size' in css:
                 state['zero'] = css['font-size'] in ('0', '0px', '0pt')
+                state['layout_zero'] = state['zero'] and tag in _RD_LAYOUT
             if not state.get('button'):
                 if tag in ('strong', 'b', 'th') or css.get('font-weight') in ('bold', '600', '700', '800', '900'):
                     state['bold'] = True
@@ -243,8 +268,11 @@ class _Reader(_ReaderParser):
         for i in range(len(self.stack)-1, 0, -1):
             key, state = self.stack[i]
             if key == tag:
-                if not state.get('hide') and (key in _RD_FLOW or key in _RD_KIND):
-                    self.flush()
+                if not state.get('hide'):
+                    if state.get('button') and key in _RD_FLOW:
+                        self.handle_data(' ')
+                    elif key in _RD_FLOW or key in _RD_KIND or key == 'a' and state.get('button'):
+                        self.flush()
                 del self.stack[i:]
                 break
 

@@ -167,6 +167,35 @@ async function subfilters(f){
  await p.click(tab('developer'));await compare([ids.developer],'developer announcements');
  await go('inbox');await compare(all,'Inbox before filtering');
 }
+async function keysAndFlags(f){
+ const {page:p,go,phone,compare,changes}=f;
+ await go('cat-updates');
+ if(!phone){
+  await p.focus(tab('newsletters'));await p.keyboard.press('Enter');
+  const prior=changes.length;
+  await p.keyboard.press('Delete');
+  assert.equal(changes.length,prior,'tab focus protects against archive');
+  await p.keyboard.press('j');
+  assert.equal(await p.evaluate(()=>document.activeElement?.dataset.id===current()?.id),true);
+  const selected=await p.locator('.row.selected').getAttribute('data-id');
+  await p.keyboard.press('Delete');
+  await p.waitForFunction(()=>!busy&&!loading);
+  assert.equal(changes.at(-1).body.id,selected);
+  assert.notEqual(await p.locator('.row.selected').getAttribute('data-id'),selected);
+  await p.click('#toast button');await p.waitForFunction(()=>!busy&&!loading);
+ }
+ await go('inbox');await p.click(row(ids.ordinary));
+ await p.click('#more');await p.click('#done');
+ await p.waitForFunction(id=>!busy&&all.some(row=>row.id===id&&row.done),ids.ordinary);
+ await go('check');await p.click(row(ids.ordinary));await p.click('#star');
+ await p.waitForFunction(()=>!busy&&!loading);
+ await p.click('#more');
+ assert.match(await p.textContent('.action-description'),/^Archived in Dayfold/);
+ await p.click('#dismiss');
+ await go('star');await compare([ids.local,ids.provider,ids.ordinary],'flagging from Archive preserves the flag');
+ await go('inbox');await compare(all.filter(s=>s!==ids.ordinary),'flag does not undo explicit archive');
+ await go('check');await compare([ids.ordinary],'flagged archive stays in archive');
+}
 async function archive(f){
  const {page:p,go,phone,compare,changes,choices}=f;
  await p.fill('#search','weekly newsletter');
@@ -271,6 +300,8 @@ async function deliveryPolicy(f){
  const browser=await browserType.launch();
  try{
   for(const width of [1376,390,320]){
+   const keys=await fixture(browser,width);
+   try{await keys.open();await keysAndFlags(keys)}finally{await keys.finish()}
    const f=await fixture(browser,width);
    try{await f.open();await subfilters(f);await archive(f);await deliveryPolicy(f)}
    finally{await f.finish()}

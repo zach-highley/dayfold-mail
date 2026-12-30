@@ -147,6 +147,9 @@ async function device(browser,s,phone){
   }
   const svg=await artwork('#seasonArt');
   if(!phone){
+   // The synthetic date change also replaces the timestamp on the
+   // source row. Wait for the newly validated full body in that case.
+   await p.waitForFunction(value=>document.querySelector('.preview')?.textContent===value,content);
    assert.equal(await p.textContent('.preview'),content);
    if(save&&key){
     await p.evaluate(()=>document.querySelector('#count').insertAdjacentHTML('afterend','<small class="test-watermark">&ensp;TEST</small>'));
@@ -219,6 +222,9 @@ async function exercise(browser,s){
  }
  await p.bringToFront();await p.click('#unread');await desktop.open(2);
  await quiet(p,4);await desktop.unread(2,true);await p.click('#unread');
+ await p.fill('#search','-is:read');
+ await desktop.open(2);await quiet(p,4);await desktop.unread(2,true);
+ await p.fill('#search','');
  await phone.setting('markOpened',false);
  await desktop.sync();await desktop.open(2);await quiet(p,4);await desktop.unread(2,true);
  await desktop.setting('markOpened',true);

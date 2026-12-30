@@ -64,6 +64,42 @@ class ReaderTests(TestCase):
                 <span>TEST reserve</span> <span>now</span></a>"""
         self.assertEqual(runs(html), [dict(text='TEST reserve now', button=True, href='https://example.test/')])
 
+    def test_responsive_buttons_retain_one_label_and_their_own_addresses(self):
+        html = """<style>.invite a {font-size:16px}</style>
+          <table class="mcnButtonContentContainer" style="background-color:#0356ce">
+            <tr><td><a href="https://events.example.test/reserve"><div>Reserve</div><b>a seat</b></a></td></tr>
+          </table>
+          <table><tr><td class="invite" style="font-size:0px">
+            TEST spacer <a href="https://events.example.test/map" style="display:block;padding:16px">
+             <span>View </span><em>map</em></a>
+             <a href="https://events.example.test/skip">TEST hidden link</a>
+          </td></tr></table>
+          <a class="mcnButton" href="https://events.example.test/guest">Bring a guest</a>
+          <div class="preview-card"><a href="https://events.example.test/faq">FAQ</a></div>"""
+        self.assertEqual(runs(html), [
+            dict(text='Reserve a seat', button=True, href='https://events.example.test/reserve'),
+            dict(text='View map', button=True, href='https://events.example.test/map'),
+            dict(text='Bring a guest', button=True, href='https://events.example.test/guest'),
+            dict(text='FAQ', href='https://events.example.test/faq')])
+
+    def test_actions_do_not_revive_hidden_elements(self):
+        hidden = '<a class="mcnButton" href="https://events.example.test/">Hidden</a><img src="https://img.example.test/pixel">'
+        for attrs in ('id="mcPreviewText"', 'class="mcnPreviewText"', 'class="email-preheader-text"',
+                      'style="display:none ! important"', 'style="height:0;overflow:hidden"',
+                      'style="width:1px;height:1px"', 'hidden'):
+            self.assertEqual(runs(f'<div {attrs}>{hidden}</div><p>TEST</p>'), [dict(text='TEST')])
+        html = """<td style="font-size:0"><a role="button" href="mailto:info@example.test">TEST ignore</a>
+          <a class="btn" href="https://events.example.test/" style="font-size:0">TEST hidden</a>
+          <a class="btn" href="https://events.example.test/"><img width="1" src="https://img.example.test/open"></a></td>"""
+        self.assertEqual(runs(html), [])
+
+    def test_email_style_resets_keep_inline_links_inline(self):
+        html = """<table><tr><td style="background-color:white;padding:18px">
+          <p>TEST see <a href="https://events.example.test/" style="background:transparent;border-radius:0">
+          directions</a> here.</p></td></tr></table>"""
+        self.assertEqual(reader_blocks(html, {}), [dict(kind='p', runs=[
+            dict(text='TEST see '), dict(text='directions',href='https://events.example.test/'), dict(text=' here.')])])
+
     @patch('socket.socket', side_effect=AssertionError('TEST network disabled'))
     def test_mobile_pictures(self, _):
         html = """<table width="100%"><tr><td style="font-size:0">

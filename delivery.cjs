@@ -2,28 +2,8 @@
 const {DatabaseSync} = require('node:sqlite');
 const policy = require('./public/inbox-policy.js');
 
-const eligible = [...policy.parents, ...policy.subfilters];
-const valid = n => Number.isSafeInteger(n) && n >= 0;
+const {validChange,update}=require('./delivery-rules.cjs');
 const ok = value => ({status:200, value});
-
-function validChange(input, now) {
-  if (!input || typeof input !== 'object' || Array.isArray(input) || !valid(now) ||
-      !valid(input.revision) || input.revision === Number.MAX_SAFE_INTEGER) return false;
-  const undo = input.undo === true;
-  const fields = undo ? ['revision', 'undo'] : ['revision', 'category', 'filterOnly'];
-  if (Object.keys(input).length !== fields.length || !fields.every(key => Object.hasOwn(input, key))) return false;
-  return undo || (eligible.includes(input.category) && typeof input.filterOnly === 'boolean') ||
-    (policy.subfilters.includes(input.category) && input.filterOnly === null);
-}
-
-function update(current, category, filterOnly) {
-  const selected = new Set(current.filterOnly);
-  selected.delete(category);
-  selected.delete('!' + category);
-  if (filterOnly === true) selected.add(category);
-  if (filterOnly === false && policy.subfilters.includes(category)) selected.add('!' + category);
-  return eligible.map(key => selected.has('!' + key) ? '!' + key : key).filter(key => selected.has(key));
-}
 
 // Each change stores the entire small policy. The latest row is authoritative.
 // A previous revision is a primary key lookup even after years of changes.

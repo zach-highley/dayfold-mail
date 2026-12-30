@@ -27,6 +27,9 @@ function categorize(r){
  };
 }
 function explain(r){
+ if(r.done)return 'Archived in Dayfold. This message is still in its filter and search.';
+ if(refine.isFiltered(r))return 'Your filter sends this message past Inbox.';
+ if(r.later&&!due(r)&&!pinned(r))return 'This message is in Later until '+full(r.later)+'.';
  if(due(r))return 'Your reminder is due.';
  if(r.needsReply)return r.replyState==='open'?'You marked this as needing a reply.':'The preview appears to ask for a reply. Check the thread before answering.';
  if(r.flagged)return 'Flagged in the original mailbox.';
@@ -56,7 +59,11 @@ function inspectAddress(value){
 }
 function compactSnippet(input){
  return input.replace(/\*\|(?:MC_PREVIEW_TEXT|MC:SUBJECT|FNAME|LNAME)\|\*/gi,'')
-  .replace(/[\u034f\u200b\u00ad]+/gu,'').replace(/\s+/gu,' ').trim()
+  .replace(/[\u034f\u200b\u00ad]+/gu,'')
+  // Email preheader spacers often alternate ZWNJ and nonbreaking spaces.
+  // Preserve legitimate joiners within a word, including Persian text.
+  .replace(/(?:\u200c[\s\u200c\u200d\ufeff]+|\s+\u200c(?=\s|$))/gu,' ')
+  .replace(/\s+/gu,' ').trim()
   .replace(webAddress,value=>inspectAddress(value)?.host||value);
 }
 function displayText(text){
@@ -97,6 +104,19 @@ function showHeaders(r,from,body){
  modal('Message details',line('From',r.sender)+line('Reply to',body?.replyTo!==r.sender&&body?.replyTo)+
   line('To',addresses(body?.to))+line('Cc',addresses(body?.cc))+line('Account',from)+line('Date',full(r.time)));
 }
+// Keep the mounted body and its consent for this viewing session. Only
+// presentation and status may change. An account, header, source, preview,
+// permission or recipient change invalidates the view and its reply handlers.
+function readerIdentity(r){
+ return JSON.stringify([r.id,r.account,r.header,r.sender,r.name,r.subject,r.time,r.snippet,
+   data.accounts.map(a=>[a.id,a.address]),data.richSenders?.includes(r.account),
+   data.capabilities?.read,data.capabilities?.drafts]);
+}
+function retainReader(r){
+ if(!message||message.key!==readerIdentity(r)||message.mount!==$('why')||!message.mount?.isConnected)return false;
+ if(message.ready)reading.opened(r);
+ return true;
+}
 function wireMessage(r){
  const from=data.accounts.find(a=>a.id===r.account).address;
  const why=$('why');
@@ -107,6 +127,7 @@ function wireMessage(r){
    const text=body?.text||r.snippet||'';
    $('messageState').textContent=body?'':'Preview only · Full message unavailable';
    if(body){
+    message.ready=true;
     reading.opened(r);
     let rendered=false;
     try{rendered=mailReader.formatted(message,body,text)}catch{}
@@ -137,10 +158,11 @@ function wireMessage(r){
  };
  $('reply').disabled=$('replyAll').disabled=$('forward').disabled=true;
  $('reply').onclick=$('replyAll').onclick=$('forward').onclick=null;
- if(!data.capabilities?.read)return show();
+ if(!data.capabilities?.read){message=null;return show()}
  if(mobile()&&!document.body.classList.contains('reading'))return;
- if(message?.id!==r.id){
-   const job={id:r.id};
+ const key=readerIdentity(r);
+ if(message?.key!==key){
+   const job={id:r.id,key};
    job.promise=new Promise(resolve=>setTimeout(resolve,170)).then(()=>{
     if(message!==job)return;
     return api('message',{id:r.id});
@@ -148,7 +170,12 @@ function wireMessage(r){
    message=job;
  }
  $('messageState').textContent='Loading message…';
- message.promise.then(show).catch(()=>{if(message?.id===r.id)message=null;show()});
+ const job=message;
+ job.mount=why;
+ job.promise.then(show).catch(()=>{
+   if(message!==job)return;
+   message=null;show();
+ });
 }
 function openItem(id){
  reset('inbox');const r=all.find(r=>r.id===id);

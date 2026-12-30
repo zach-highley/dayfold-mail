@@ -121,7 +121,7 @@ function render(reset=false){
   if(active)rail.scrollLeft=Math.max(0,active.offsetLeft-rail.offsetLeft-rail.clientWidth/2+active.clientWidth/2);
  }
  const title=query?'Search results':views[view]||categories[view.slice(4)]||data.accounts.find(a=>a.id===view)?.address||'Inbox';
- document.querySelector('h1').textContent=title;
+ document.querySelector('h1').textContent=data.isolated?'TEST · '+title:title;
  $('back').title='Back to '+title;
  const badge=view==='inbox'&&!query;
  $('count').textContent=badge?count(rows.filter(r=>r.unread))+' unread':count(rows);
@@ -157,7 +157,8 @@ function read(){
  if(!data)return;
  const r=current(),i=rows.indexOf(r);
  $('prev').disabled=i<1;$('next').disabled=i<0||i===rows.length-1;
- for(const k of ['archive','star','more','reply','replyAll','forward'])$(k).disabled=!r;
+ for(const k of ['archive','star','more'])$(k).disabled=!r;
+ if(!r)for(const k of ['reply','replyAll','forward'])$(k).disabled=true;
  if(!r){message=null;$('star').setAttribute('aria-pressed',false);$('reader').innerHTML='<div class="empty">'+icon('inbox')+'No message selected</div>';return}
  const archive=$('archive');
  archive.title=r.done?'Move to Inbox (E)':'Archive in Dayfold (Delete)';
@@ -168,12 +169,25 @@ function read(){
  $('star').setAttribute('aria-label',$('star').title);
  const n=data.accounts.findIndex(a=>a.id===r.account),category=categoryFor(r);
  const state=refine.status(r);
+ if(retainReader(r)){
+  const button=$('category');
+  if(button.dataset.cat!==category){
+   button.dataset.cat=category;
+   button.innerHTML=icon(category)+esc(categories[category])+icon('down');
+   button.setAttribute('aria-label','Change category, '+categories[category]);
+  }
+  button.onclick=()=>categorize(r);
+  $('readerStatus').textContent=state;
+  $('readerStatus').hidden=!state;
+  return;
+ }
+ message=null;
  $('reader').innerHTML='<div class="body"><div class="person">'+avatar(r)+
   '<div class="person-info"><div class="line"><b class="clip">'+esc(name(r))+'</b><span class="time">'+esc(full(r.time))+'</span></div>'+
   '<div class="meta clip">'+esc(r.sender)+'</div><button id="details" aria-label="Show message details"><span class="clip">To '+esc(data.accounts[n].address)+'</span>'+icon('left')+'</button></div></div>'+
   '<h2>'+esc(r.subject||'(No subject)')+'</h2><div class="eyebrow">'+
   '<button id="category" data-cat="'+category+'" aria-label="Change category, '+esc(categories[category])+'">'+icon(category)+
-  esc(categories[category])+icon('down')+'</button>'+(state?'<span class="label">'+esc(state)+'</span>':'')+
+  esc(categories[category])+icon('down')+'</button><span id="readerStatus" class="label"'+(state?'':' hidden')+'>'+esc(state)+'</span>'+
   '<button id="suggest" hidden>Suggest reply</button></div>'+
   '<div class="preview" dir="auto"></div>'+
   '<div id="files"></div><div id="messageState" class="hint"></div><div id="why"></div></div>';
@@ -195,7 +209,7 @@ function select(id,reveal){
  const b=document.querySelector('[data-id="'+id+'"]');b?.classList.add('selected');
  if(b)b.tabIndex=0;
  if(reveal)b?.scrollIntoView({block:'nearest'});
- if(reveal&&!mobile()&&(!prior||prior===document.activeElement||document.activeElement===document.body))b?.focus({preventScroll:true});
+ if(reveal&&!mobile())b?.focus({preventScroll:true});
  document.body.classList.add('reading');read();
 }
 function step(n){const r=rows[rows.indexOf(current())+n];if(r)select(r.id,true)}
@@ -217,8 +231,18 @@ async function change(r,patch,msg,undo=true){
     body:JSON.stringify({id:r.id,rev:r.rev,...update})});
   if(!res.ok)throw Error(res.status);
   const i=rows.indexOf(r);Object.assign(r,update,{rev:r.rev+1});
-  if(selected===r.id&&!match(r,view)&&!$('search').value){selected=rows[i+1]?.id||rows[i-1]?.id||'';document.body.classList.remove('reading')}
-  render();const rev=r.rev;
+  const advance=selected===r.id&&!before.done&&update.done;
+  if(advance){
+   const next=rows.slice(i+1).find(row=>!row.done)||rows.slice(0,i).reverse().find(row=>!row.done);
+   if(next)selected=next.id;
+   if(mobile())document.body.classList.remove('reading');
+  }else if(selected===r.id&&!match(r,view)&&!$('search').value){
+   selected=rows[i+1]?.id||rows[i-1]?.id||'';
+   document.body.classList.remove('reading');
+  }
+  render();
+  if(advance&&!mobile())document.querySelector('.row.selected')?.scrollIntoView({block:'nearest'});
+  const rev=r.rev;
   notice(msg,undo?()=>{const target=all.find(x=>x.id===r.id);if(target?.rev===rev)change(target,before,'Undone',false);else notice('Changed on another device')}:null)
  }catch(e){notice(e.message==='409'?'Changed elsewhere. Refreshing…':'Couldn’t save. Check sync.');lastVersion=''}
  finally{busy=false;if(!lastVersion)load(true)}
@@ -239,7 +263,8 @@ function snooze(r=current()){
 function pin(){
  const r=current();if(!r)return;
  if(r.flagged)return notice('Flagged in your mailbox. Remove the flag there.');
- change(r,r.star?{star:false,keep:true}:{star:true,done:false},r.star?'Flag removed':'Flagged in Dayfold');
+ change(r,r.star?{star:false,keep:true}:{star:true},
+   r.star?'Flag removed':r.done?'Flagged · Still in Archive':'Flagged in Dayfold');
 }
 function done(r=current()){if(r)change(r,{done:!r.done,later:0,keep:r.done||r.keep},r.done?'Moved to Inbox':'Archived in Dayfold')}
 function clearInbox(setup=false){
@@ -270,7 +295,8 @@ async function load(force=false){
   if(!force&&lastVersion){
    seasons.paint(data?.display?.seasonal!==false);
    const head=await fetch('/api/status',{cache:'no-store'});
-   if(head.status===428){clearInbox(true);return}
+   if(head.status===401&&data?.isolated){location.replace('/');return}
+  if(head.status===428){clearInbox(true);return}
    if(!head.ok)throw Error();
    const info=await head.json();
    if(info.version===lastVersion){
@@ -279,6 +305,7 @@ async function load(force=false){
    }
   }
   const res=await fetch('/api/inbox',{headers:{'X-Inbox':'1'},cache:'no-store'});
+  if(res.status===401&&data?.isolated){location.replace('/');return}
   if(res.status===428){clearInbox(true);return}
   if(!res.ok)throw Error();
   const snapshot=await res.json();
@@ -333,7 +360,8 @@ $('more').onclick=()=>{
    (r.replyState&&r.replyState!=='auto'?'<button id="autoReplyState">Use automatic reply detection</button>':'')+
    '<button id="editCategory">Change category <kbd>L</kbd></button>'+
    '<div class="phone-nav"><button id="previousMessage">Previous</button><button id="nextMessage">Next</button></div>'+
-   '<p class="action-description">'+esc(explain(r))+' Archive removes a message from Dayfold’s Inbox. You can still find it in its filter and search.</p>');
+   '<p class="action-description">'+esc(explain(r))+
+    (r.done?'':' Archive removes a message from Dayfold’s Inbox. It stays in its filter and search.')+'</p>');
  for(const [button,control] of [['previousMessage','prev'],['nextMessage','next']]){
   $(button).disabled=$(control).disabled;
   $(button).onclick=()=>{d.close();$(control).click()};

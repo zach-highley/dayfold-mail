@@ -6,6 +6,10 @@ One inbox for the accounts you already use. Dayfold is a self-hosted mail reader
 
 ![Dayfold in Harbor with fictional TEST mail](docs/harbor.png)
 
+## Apple clients
+
+Install on a Mac, iPhone or iPad using the [Apple build guide](apple/README.md). Enter the address of the Dayfold server you trust. On a Mac, use ⌘R to reply, ⇧⌘R to reply to all, ⇧⌘F to forward and ⇧⌘N to check for mail. Press ⌘K for commands.
+
 ## Quick start
 
 Use a trusted, single-user machine with Node.js 22.24 or later and Python 3.11 or later. There are two ways to connect.
@@ -27,6 +31,8 @@ Keep the terminal open. To stop the server, press Control+C. The included server
 ## Find your mail
 
 **All Inboxes** shows the available Inbox messages across accounts. Its badge counts unread mail. **Daily Brief** shows arrivals in the last 24 hours, requests, reminders and messages worth a look. **Today** in the message list is a date heading in your time zone. **30+ Days** is a view of older Inbox mail. Dayfold can only display mail still available from its source.
+
+A filter can include a message you archived. Flagging it there keeps it in Archive. Use **Move to Inbox** when you want it back. Changes and refreshes preserve your position in an open message while its source and permissions stay the same.
 
 A message belongs to one main filter. **Needs a Reply** and **Flagged** work across all filters. Change a category beneath the subject or use **More** to add a request, mark one answered or return to automatic detection. Corrections sync across your devices. English rules use the available sender, subject and preview. Predictions may miss a request or a trip.
 

@@ -7,26 +7,7 @@ const bad={status:400};
 const conflict={status:409};
 const ok=value=>({status:200,value});
 const uuid=s=>typeof s==='string'&&/^[a-f0-9-]{36}$/.test(s);
-function validAddress(value){
- if(typeof value!=='string'||value.length>254||value.split('@').length!==2)return false;
- const [local,domain]=value.split('@');
- return local.length<=64&&local.split('.').every(s=>/^[A-Za-z0-9_+'%-]+$/.test(s))
-  &&domain.includes('.')&&domain.split('.').every(s=>/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(s));
-}
-function normalize(draft,accounts,final){
- const {from,to,cc,bcc,subject,text}=draft;
- if(![to,cc,bcc].every(a=>Array.isArray(a)&&a.every(v=>typeof v==='string'&&v.length<=512))
-    ||typeof subject!=='string'||subject.length>400||typeof text!=='string'||text.length>100000||
-    /[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(subject)||
-    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/u.test(text)||
-    accounts.filter(a=>a.address===from).length!==1)return;
- const recipients=[...to,...cc,...bcc];
- if(recipients.length>50)return;
- if(final&&(!validAddress(from)||!recipients.length||!recipients.every(validAddress)||
-   new Set(recipients.map(a=>a.toLowerCase())).size!==recipients.length||
-   !text.trim()||!subject.trim()))return;
- return {from,to,cc,bcc,subject,text};
-}
+const {validAddress,normalize}=require('./mail-rules.cjs');
 
 // The pending review holds the exact immutable envelope. Commit its claim before
 // crossing a process boundary. Unknown outcomes never retry automatically.

@@ -55,7 +55,7 @@ const reading=(()=>{
    const selected=current();
    if(!document.hidden&&document.hasFocus()&&!$('dialog').open&&selected?.id===row.id&&
       selected.unread&&selected.markRev===0&&data?.display?.markOpened&&!onlyUnread&&
-      (!$('search').value.trim()||!/is:unread/i.test($('search').value))&&
+      !unreadQuery($('search').value)&&
       !document.body.classList.contains('drawer')&&(!mobile()||document.body.classList.contains('reading'))){
      mark(selected,'read',true);
    }

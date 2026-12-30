@@ -22,6 +22,8 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
     let intelligence: IntelligenceBridge
     let browser: BrowserLinks
     private let pictures: PictureBridge
+    private let controls: MailControls
+    @Published private var actions: Set<MailControl>?
     #if os(macOS)
     private let picker: AttachmentPicker
     #endif
@@ -44,6 +46,7 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
         intelligence = IntelligenceBridge(origin: origin)
         browser = BrowserLinks(origin: origin)
         pictures = PictureBridge(origin: origin)
+        controls = MailControls(origin: origin)
         #if os(macOS)
         picker = AttachmentPicker(origin: origin)
         #endif
@@ -59,6 +62,8 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
         webView.navigationDelegate = self
         browser.install(on: webView)
         pictures.install(on: webView)
+        controls.changed = { [weak self] in self?.actions = $0 }
+        controls.install(on: webView)
         #if os(macOS)
         // iOS already handles file inputs with Safari's native picker.
         webView.uiDelegate = picker
@@ -71,24 +76,14 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
         try? FileManager.default.removeItem(at: temporary)
     }
 
-    enum Control: String {
-        case today, commands, compose, settings
+    var ready: Bool { !loading && problem == nil && actions != nil }
+
+    func canPerform(_ control: MailControl) -> Bool {
+        ready && actions?.contains(control) == true
     }
 
-    var ready: Bool { !loading && problem == nil }
-
-    func activate(_ control: Control) {
-        guard ready, origin.allowsDocument(webView.url) else { return }
-        // Run in an isolated world, with no message data crossing the bridge.
-        let script = """
-        if (location.origin !== expected || document.querySelector('dialog[open]')) return;
-        const button = document.getElementById(control);
-        if (!(button instanceof HTMLButtonElement) || button.disabled) return;
-        document.body.classList.remove('drawer');
-        button.click();
-        """
-        webView.callAsyncJavaScript(script, arguments: ["expected": origin.authority, "control": control.rawValue],
-                                    in: nil, in: .defaultClient, completionHandler: nil)
+    func activate(_ control: MailControl) {
+        if canPerform(control) { controls.activate(control) }
     }
 
     enum EditState { case clear, composing, busy, unknown }
@@ -166,14 +161,25 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
             problem = "The server returned an address outside this connection."
             return decisionHandler(.cancel)
         }
-        if let http = response.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            problem = "Check the server address and your network access, then try again."
+        guard let http = response.response as? HTTPURLResponse else {
+            problem = ServerCheck.unsupported.detail
             return decisionHandler(.cancel)
         }
-        decisionHandler(response.canShowMIMEType ? .allow : .download)
+        let status = ServerCheck.classify(http, from: origin)
+        guard status == .supported || status == .legacy else {
+            problem = status.detail
+            return decisionHandler(.cancel)
+        }
+        guard http.mimeType == "text/html", response.canShowMIMEType else {
+            problem = ServerCheck.unsupported.detail
+            return decisionHandler(.cancel)
+        }
+        decisionHandler(.allow)
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        loading = true
+        actions = nil
         browser.cancel()
         pictures.cancel()
         #if os(macOS)
@@ -181,6 +187,20 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
         #endif
         intelligence.cancel()
         askForAI = false
+    }
+
+    func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
+                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
+            return completionHandler(.performDefaultHandling, nil)
+        }
+        problem = ServerCheck.forbidden.detail
+        completionHandler(.cancelAuthenticationChallenge, nil)
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        webView.stopLoading()
+        problem = ServerCheck.redirect.detail
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -207,7 +227,7 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
 
     private func fail(_ error: Error) {
         guard (error as? URLError)?.code != .cancelled else { return }
-        problem = "Check your private network and server address, then try again."
+        problem = ServerCheck.failure(error).detail
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {

@@ -7,21 +7,7 @@ const record = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fields = (v, names) => record(v) && Object.keys(v).sort().join(',') === names;
 const rich = (snapshot, from) => snapshot.accounts.some(a => a.address === from &&
   snapshot.richSenders?.includes(a.id) && snapshot.senders?.includes(a.id));
-function validName(name) {
-  return typeof name === 'string' && name.length > 0 && name.length <= 360 &&
-    [...name].length <= 180 && !/^[\s.]|[\s.]$|[\\/:\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/u.test(name);
-}
-function validType(type) {
-  return typeof type === 'string' && /^[a-zA-Z0-9.+_-]{1,64}\/[a-zA-Z0-9.+_-]{1,64}$/.test(type) &&
-    !/^(?:multipart|message)\//i.test(type);
-}
-function replyTarget(snapshot, body) {
-  if (typeof body.replyId !== 'string' || !/^[0-9a-f]{32}$/.test(body.replyId)) return;
-  const row = snapshot.items.find(r => r.id === body.replyId);
-  if (!row?.header || !row.subject || !snapshot.accounts.some(a => a.id === row.account && a.address === body.from)) return;
-  if (body.subject !== row.subject && body.subject !== 'Re: ' + row.subject) return;
-  return row.header;
-}
+const {validName, validType, replyTarget} = require('./mail-rules.cjs');
 
 // IDs are scoped to one draft. Bytes live separately so listing drafts and
 // issuing an approval never copies their contents back to the browser.

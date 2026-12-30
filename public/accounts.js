@@ -18,17 +18,51 @@ async function openConnections(container) {
   const fallback = () => block((data?.accounts || []).map(a =>
     '<div class="pref-row"><span>' + esc(a.address) + '</span><small>' + esc(a.provider) + '</small></div>'
   ).join('')) + part('These accounts are connected through the server’s foreground session.');
-  let state, working = false, page = 0;
+  const isolated = () => state?.managed === false && state.isolated === true;
+  const checkSignIn = button('status', 'Check sign-in status', icon('refresh'));
+  const handoff = block(browser + checkSignIn) + part('Finish Google sign-in in your system browser. Return here to check the connection.');
+  let state, working = false, page = 0, stopWatching, returningId;
   function show(html, announcement = '') {
+    stopWatching?.();
     page++;
-    panel.innerHTML = html + '<p id="accountFeedback" class="pref-caption" role="status"></p>';
+    panel.innerHTML = html + '<p id="accountFeedback" class="pref-caption" role="status" aria-atomic="true"></p>';
     el('accountFeedback').textContent = announcement;
     const scroll = panel.closest('.pref-scroll');
     if (scroll) scroll.scrollTop = 0;
   }
+  // Observe only a browser handoff or a pending sign-in. Never refresh an editable form.
+  function watchReturn() {
+    const controller = new AbortController(), options = {signal: controller.signal};
+    const observer = new MutationObserver(() => { if (!active()) stopWatching?.(); });
+    observer.observe(panel.closest('dialog'), {childList: true, subtree: true, attributes: true, attributeFilter: ['open']});
+    stopWatching = () => { observer.disconnect(); controller.abort(); stopWatching = undefined; };
+    let away = document.hidden || !document.hasFocus();
+    const left = () => { away = true; };
+    const returned = () => {
+      if (!away || document.hidden || working || !active()) return;
+      checkStatus();
+    };
+    panel.querySelector('.external')?.addEventListener('click', left, options);
+    window.addEventListener('blur', left, options);
+    window.addEventListener('focus', returned, options);
+    document.addEventListener('visibilitychange', () => document.hidden ? left() : returned(), options);
+  }
+  function checkStatus() {
+    stopWatching?.();
+    return run(async () => {
+      await refresh('Account status updated.');
+      if (!active()) return;
+      const index = returningId ? state.accounts?.findIndex(a => a.id === returningId) : -1;
+      const status = panel.querySelector('[data-action="status"]');
+      const account = panel.querySelector('[data-action="account-' + index + '"]:enabled');
+      (account || status || panel.querySelector('button:enabled'))?.focus();
+      if (!status) returningId = undefined;
+    });
+  }
   function detail(html) {
     show(button('back', icon('left') + ' All accounts') + html);
-    const first = panel.querySelector('input:not([readonly])') || panel.querySelector('[data-action="back"]');
+    if (panel.querySelector('.external')) watchReturn();
+    const first = panel.querySelector('input:not([readonly]), .external') || panel.querySelector('[data-action="back"]');
     first?.focus({preventScroll: true});
   }
   function label(account) {
@@ -36,12 +70,21 @@ async function openConnections(container) {
     return ({locked: 'Vault locked', pending: source, connected: account.allowSend ? 'Direct · Read and send' : 'Direct · Read only',
       saved: 'Saved · Waiting to sync', reconnect: 'Reconnect required'})[account.status] || 'Check connection';
   }
+  function showIsolated() {
+    const accounts = (data?.accounts || []).filter(a => a.provider === 'Dayfold TEST' && a.address);
+    const list = accounts.length ? '<ul class="pref-group test-addresses" role="list" aria-label="Allowed TEST addresses">' +
+      accounts.map(a => '<li class="pref-row identity">' + esc(a.address) + '</li>').join('') + '</ul>' :
+      part('No TEST addresses are available yet.') + block(button('status', 'Check again', icon('refresh')));
+    show(title('Dayfold TEST') + part('This local mailbox can send and receive TEST mail only between the addresses listed here.') +
+      list + block(button('logout', 'Sign out')));
+  }
   function showAccounts(message) {
+    if (isolated()) return showIsolated();
     if (!state.managed) return show(fallback());
     let content = '';
     if (state.googlePending) {
       content += part('Finish Google sign-in in the browser where you started. The request expires after five minutes.') +
-        (state.canCancel ? block(button('cancel', 'Cancel sign-in')) : '');
+        block(checkSignIn + (state.canCancel ? button('cancel', 'Cancel sign-in') : ''));
     }
     if (!state.vaultReady) content += part('Unlock the server’s Keychain or Secret Service to manage direct connections.');
     if (state.syncStatus === 'failed' && state.vaultReady)
@@ -67,15 +110,14 @@ async function openConnections(container) {
       content += title('Google sign-in') + block(button('client', state.googleStatus === 'invalid'
         ? 'Check Google client settings' : 'Set up Google sign-in', icon('left')));
     }
-    if (state.accounts.length || state.syncStatus === 'failed') {
-      content += block(button(state.busy ? 'back' : 'sync', state.busy ? 'Check progress' : 'Sync accounts', icon('refresh')));
+    if (blocked && !state.googlePending) {
+      content += block(button('status', state.busy ? 'Check progress' : 'Check vault status', icon('refresh')));
+    } else if (!blocked && (state.accounts.length || state.syncStatus === 'failed')) {
+      content += block(button('sync', 'Sync accounts', icon('refresh')));
     }
     show(content, message);
     if (blocked) panel.querySelectorAll('[data-action^="add-"],[data-action^="account-"],[data-action="sync"]').forEach(b => b.disabled = true);
-    if (state.busy || state.googlePending) {
-      const epoch = page;
-      setTimeout(() => { if (active() && !working && page === epoch) refresh(); }, 3500);
-    }
+    if (state.googlePending) watchReturn();
   }
 
   async function refresh(message = '') {
@@ -87,12 +129,12 @@ async function openConnections(container) {
       showAccounts(message);
     } catch {
       if (!active() || epoch !== page) return;
-      show(block(button('back', 'Try again', icon('refresh'))), 'Account settings are unavailable. Check the server connection.');
+      show(block(button('status', 'Try again', icon('refresh'))), 'Account settings are unavailable. Check the server connection.');
     }
   }
   function googleSetup() {
     let content = title('Google sign-in');
-    if (native) return detail(content + block(browser) + part('Google sign-in uses your system browser.'));
+    if (native) return detail(content + handoff);
     const web = state.clientType === 'web';
     content += part('In Google Cloud, enable the Gmail API for a dedicated project. Configure the audience and include your addresses as test users if needed.');
     content += part(web ? 'Create a Web application client with this exact authorized redirect URI.' :
@@ -115,7 +157,9 @@ async function openConnections(container) {
     const name = imap ? 'Other mail account' : provider;
     let content = title(name);
     if (google && native) {
-      content += block(browser) + part('Use your system browser to sign in with Google. Return here after approval.');
+      returningId = account?.id;
+      if (account) content += part(account.address);
+      content += handoff;
     } else if (google && !state.googleReady) {
       content += block(button('client', 'Set up Google sign-in', icon('left')));
     } else {
@@ -204,8 +248,17 @@ async function openConnections(container) {
   }
   panel.onclick = event => {
     const action = event.target.closest('[data-action]')?.dataset.action;
-    if (!action || working) return;
-    if (action === 'back') return refresh();
+    if (!action || working || !active()) return;
+    if (action === 'status') return checkStatus();
+    if (action === 'logout' && isolated()) return run(async () => {
+      await api('logout', {});
+      history.replaceState(null, '', '/');
+      location.reload();
+    }, 'Couldn’t sign out. Try again.');
+    if (action === 'back') {
+      returningId = undefined;
+      return refresh();
+    }
     if (action === 'client') return googleSetup();
     if (action === 'copy') return run(async () => {
       await navigator.clipboard.writeText(state.redirectUri);

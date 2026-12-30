@@ -3,8 +3,14 @@
 const categories={warm:'Warm & Fuzzy',support:'Business Support',sponsor:'Sponsorships',
  finance:'Finance',travel:'Travel',updates:'News & Alerts',personal:'Personal',other:'Other'};
 function categoryFor(r){return Object.hasOwn(categories,r.category)?r.category:'other'}
+function queryTerms(input){
+ return input.toLowerCase().match(/(?:[^\s"]+|"[^"]*")+/g)||[];
+}
+function unreadQuery(input){
+ return queryTerms(input).some(term=>['is:unread','-is:read'].includes(term.replaceAll('"','')));
+}
 function compileQuery(input,context) {
- const terms=input.toLowerCase().match(/(?:[^\s"]+|"[^"]*")+/g)||[];
+ const terms=queryTerms(input);
  const tests=terms.map(term=>{
   const inverse=term.startsWith('-')&&term.length>1;
   const raw=term.slice(inverse?1:0).replaceAll('"','');
@@ -39,4 +45,4 @@ function compileQuery(input,context) {
  });
  return row=>tests.every(test=>test(row));
 }
-if(typeof module==='object')module.exports={compileQuery};
+if(typeof module==='object')module.exports={compileQuery,unreadQuery};

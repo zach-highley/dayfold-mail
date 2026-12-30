@@ -54,6 +54,12 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, de
       if ((req.url !== '/' && req.headers['sec-fetch-site'] &&
            !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) ||
           (req.headers.origin && req.headers.origin !== origin)) return end(403);
+      // A new client can verify the server without requesting mail or
+      // machine identifiers. Keep the same host and device checks as GET.
+      if (req.url === '/' && ['HEAD', 'GET'].includes(req.method)) {
+        res.setHeader('X-Dayfold-Protocol', '1');
+        if (req.method === 'HEAD') return end(200, '', fileTypes['/']);
+      }
       if (req.method === 'GET' && Object.hasOwn(fileTypes, req.url)) {
         const file = req.url === '/' ? 'index.html' : req.url.slice(1);
         return end(200, fs.readFileSync(path.join(__dirname, 'public', file)), fileTypes[req.url]);
@@ -114,7 +120,10 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, de
       if (filter) return json({}, filters.change(payload, snapshot, action === 'prediction'));
       const now = Math.floor(Date.now() / 1000);
       if (client || agent) {
-        const result = await (agent ? assistant : mail).dispatch(action, payload, snapshot, peer, now);
+        const source = action === 'brief'
+          ? {...(filters ? filters.annotate(snapshot) : snapshot), delivery:delivery?.read()}
+          : snapshot;
+        const result = await (agent ? assistant : mail).dispatch(action, payload, source, peer, now);
         return json(result.value ?? {}, result.status);
       }
       const ids = new Set(snapshot.items.map(m => m.id));

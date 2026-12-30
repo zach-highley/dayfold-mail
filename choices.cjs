@@ -1,22 +1,7 @@
 'use strict';
 const {DatabaseSync}=require('node:sqlite');
 
-function validRequest(change,valid,now,undo) {
-  if(!change||typeof change!=='object'||Array.isArray(change))return false;
-  const fields=undo?['id','rev']:['id','rev','star','later','done'];
-  if(!undo&&Object.hasOwn(change,'keep')){
-    if(typeof change.keep!=='boolean')return false;
-    fields.push('keep');
-  }
-  if(Object.keys(change).length!==fields.length||!fields.every(k=>Object.hasOwn(change,k)))return false;
-  const {id,rev,star,later,done}=change;
-  if(typeof id!=='string'||!/^[0-9a-f]{32}$/.test(id)||!valid.has(id)||
-     !Number.isSafeInteger(now)||now<0||
-     !Number.isSafeInteger(rev)||rev<0||rev===Number.MAX_SAFE_INTEGER)return false;
-  // An elapsed reminder still identifies a returning message, and can be restored.
-  return undo||(typeof star==='boolean'&&typeof done==='boolean'&&
-    Number.isSafeInteger(later)&&later>=0&&later<=now+366*86400&&!(done&&later));
-}
+const {validRequest}=require('./mail-rules.cjs');
 
 function store(file) {
   const db=new DatabaseSync(file);
