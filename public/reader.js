@@ -77,8 +77,9 @@ const mailReader=(()=>{
  }
  function pictures(job,body){
   const attached=new Map(body.attachments.map(f=>[f.part,f.size]));
-  const native=globalThis.dayfoldPictures===true;
-  const legacy=!!globalThis.dayfoldAppearance&&!native;
+  const proxied=data?.capabilities?.pictures===true;
+  const native=globalThis.dayfoldPictures===true&&!proxied;
+  const legacy=!!globalThis.dayfoldAppearance&&!native&&!proxied;
   const remote=new Set(),local=new Set(),nativeUrls=new Set();
   let story,requested=false;
   let budget=8*1024*1024, n=0, auto=0;
@@ -173,6 +174,13 @@ const mailReader=(()=>{
     const attempt=()=>{
      if(!slot.isConnected||job!==message||legacy)return;
      slot.hidden=false;
+     if(proxied){
+      api('message',{id:job.id,picture:url.address},true).then(r=>{
+       const src=pixels(r.base64);
+       if(job===message)src?show(src,failed):failed();
+      },failed);
+      return;
+     }
      if(!native){show(url.address,failed);return}
      // The isolated native script replaces the image with alt text on
      // failure. A fresh, source-less node also isolates late completions.

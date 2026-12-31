@@ -89,7 +89,9 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, de
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob: https:; connect-src 'self'");
+    // The server fetches sender pictures when it can, so the browser never needs to.
+    const outside = mail?.capabilities?.pictures ? '' : ' https:';
+    res.setHeader('Content-Security-Policy', `default-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:${outside}; connect-src 'self'`);
     const end = (code, body = '', type = 'application/json') => {
       res.writeHead(code, {'Content-Type': type}); res.end(body);
     };

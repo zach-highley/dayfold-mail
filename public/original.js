@@ -33,7 +33,9 @@ const mailOriginal=(()=>{
    if(name.startsWith('--')){if(/[\\(]/.test(value))style.removeProperty(name);continue}
    if(name==='position'&&/fixed|sticky|var\(/i.test(value)){style.removeProperty(name);continue}
    if(!value){if(loads.test(style.cssText)||style.cssText.includes('\\'))style.removeProperty(name);continue}
-   if(!loads.test(value)&&!(value.includes('\\')&&!['content','font-family'].includes(name)))continue;
+   // An escape can spell a function name. Keep one only in plain quoted text.
+   const escaped=value.includes('\\')&&(value.includes('(')||!['content','font-family'].includes(name));
+   if(!loads.test(value)&&!escaped)continue;
    style.removeProperty(name);
    const source=name==='background-image'&&/url\("([^"\\]+)"\)/.exec(value)?.[1];
    if(source)picture(source,url=>style.setProperty(name,'url("'+url+'")',priority));
@@ -143,24 +145,32 @@ const mailOriginal=(()=>{
   shadow.adoptedStyleSheets=[base,...styles];
   shadow.append(root);
   const refit=fit(host,root);
-  const apply=(source,data)=>{
+  const apply=(sources,data)=>{
    if(!data||keep!==live)return false;
    const type=data.slice(5,data.indexOf(';'));
    const bytes=Uint8Array.from(atob(data.slice(data.indexOf(',')+1)),c=>c.charCodeAt(0));
    const url=URL.createObjectURL(new Blob([bytes],{type}));
    keep.push(url);
-   for(const run of wanted.get(source))run(url);
+   for(const source of [].concat(sources))for(const run of wanted.get(source))run(url);
    refit();
    return true;
   };
   shadow.addEventListener('load',refit,true);
-  const outside=[];
+  const outside=[],parts=new Map(),sizes=new Map((body.attachments||[]).map(f=>[f.part,f.size]));
+  let budget=24*1024*1024;
   for(const source of wanted.keys()){
    if(/^cid:/i.test(source)){
     let key=source.slice(4);
     try{key=decodeURIComponent(key)}catch{}
     key=key.replace(/^<|>$/g,'');
-    if(body.cids&&Object.hasOwn(body.cids,key))part(body.cids[key]).then(data=>apply(source,data));
+    const id=body.cids&&Object.hasOwn(body.cids,key)&&body.cids[key];
+    if(!id)continue;
+    // Read each embedded picture once. Oversized sets stay as attachments.
+    if(parts.has(id)){parts.get(id).push(source);continue}
+    const size=sizes.get(id);
+    if(!Number.isSafeInteger(size)||size<=0||size>budget||parts.size>=40)continue;
+    budget-=size;parts.set(id,[source]);
+    part(id).then(data=>apply(parts.get(id),data));
    }else if(/^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(source))apply(source,remote.pixels(source.slice(source.indexOf(',')+1).replace(/%20/g,'')));
    else outside.push(source);
   }

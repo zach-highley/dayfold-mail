@@ -83,7 +83,7 @@ test('TEST shared delivery, marks, replies and themes survive restart without pr
   for(const file of ['reader.js','filters.css','reading.js','seasons.css','seasons.js','inbox-policy.js','compose-files.js']){
    const r=await fetch(app.origin+'/'+file);
    assert.equal(r.status,200);
-   assert.match(r.headers.get('content-security-policy'),/img-src 'self' blob: https:/);
+   assert.match(r.headers.get('content-security-policy'),/img-src 'self' blob:; /);
    assert((await r.text()).length>60);
   }
   assert.equal(row.unread,true);
