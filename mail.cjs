@@ -11,7 +11,7 @@ const {validAddress,normalize}=require('./mail-rules.cjs');
 
 // The pending review holds the exact immutable envelope. Commit its claim before
 // crossing a process boundary. Unknown outcomes never retry automatically.
-function mail(file,transport){
+function mail(file,transport,picture){
  const db=new DatabaseSync(file);
  db.exec(`PRAGMA synchronous=FULL;
  CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,rev INTEGER,updated INTEGER,body TEXT,state TEXT);
@@ -46,6 +46,10 @@ function mail(file,transport){
     const item=snapshot.items.find(r=>r.id===id);
     if(!item||!transport.read)return {status:404};
     const account=snapshot.accounts.find(a=>a.id===item.account);
+    if(input.picture!==undefined){
+      const base64=await picture?.(input.picture);
+      return base64?ok({base64}):{status:404};
+    }
     const part=input.part||'';
     if(!account||typeof part!=='string'||(part&&!/^\d+(\.\d+)*$/.test(part)))return bad;
     if(reads>=4)return {status:429};
@@ -55,6 +59,10 @@ function mail(file,transport){
       if(part)return ok({base64:result.base64,name:result.name});
       const body={text:result.text,replyTo:result.replyTo,attachments:result.attachments||[]};
       if(Array.isArray(result.blocks)&&result.blocks.length&&result.blocks.length<=2048)body.blocks=result.blocks;
+      if(typeof result.html==='string'&&result.html&&result.html.length<=1048576){
+        body.html=result.html;
+        body.cids=Object.fromEntries(Object.entries(result.cids||{}).filter(([,p])=>/^\d+(\.\d+)*$/.test(p)));
+      }
       const complete=[result.to,result.cc].every(list=>Array.isArray(list)&&list.every(validAddress));
       if(complete&&result.to.length+result.cc.length<=49){
         body.to=result.to;
@@ -130,6 +138,6 @@ function mail(file,transport){
   });
   return ok({state});
  }
- return {dispatch,beginChange,endChange,invalidate:()=>pending.clear(),close:()=>db.close(),capabilities:{read:!!transport.read,send:!!transport.send,drafts:true}};
+ return {dispatch,beginChange,endChange,invalidate:()=>pending.clear(),close:()=>db.close(),capabilities:{read:!!transport.read,...(transport.read&&picture&&{pictures:true}),send:!!transport.send,drafts:true}};
 }
 module.exports={mail,normalize};

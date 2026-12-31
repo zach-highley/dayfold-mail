@@ -314,3 +314,16 @@ def reader_blocks(html: str, cids: dict[str, str]) -> list:
         return reader.blocks if any(b['runs'] for b in reader.blocks) else []
     except (AssertionError, ValueError, OverflowError):
         return []
+
+
+def reader_original(html, cids):
+    """Return the sender's bounded markup with opaque handles for its own pictures.
+
+    The markup is untrusted. Only public/original.js may display it, after
+    rebuilding every allowed element in an isolated root.
+    """
+    if not html or len(html) > 1024 * 1024:
+        return {}
+    known = {cid: part for cid, part in cids.items() if isinstance(part, str) and len(cid) <= 512
+             and len(part) <= 128 and _rd.fullmatch(r'[0-9]+(?:\.[0-9]+)*', part)}
+    return dict(html=html, cids=known)

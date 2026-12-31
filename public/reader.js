@@ -1,6 +1,6 @@
 'use strict';
-// Message markup is never inserted into the document. Both plain and rich
-// links have the same user-controlled, inspectable handoff to the browser.
+// Sender HTML is rebuilt from allowed elements in original.js. Blocks are the
+// fallback. All links share one inspectable handoff to the browser.
 const mailReader=(()=>{
  const readable=text=>typeof text==='string'&&/[^\s\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}]/u.test(text);
  const element=(type,cls,text)=>{
@@ -200,7 +200,123 @@ const mailReader=(()=>{
   }
   return {add,control,suspend};
  }
+ function switcher(area,bodyView,text,detach){
+  if(!readable(text))return;
+  const mode=element('button','mail-view-switch','Plain text');
+  mode.id='viewMode';
+  mode.onclick=()=>{
+   const plain=area.contains(bodyView);
+   if(plain){detach?.();displayText(text)}
+   else area.replaceChildren(bodyView);
+   mode.textContent=plain?'Formatted':'Plain text';
+  };
+  area.parentNode.querySelector('.eyebrow').append(mode);
+ }
+ function open(el,address){
+  const result=destination(address);
+  if(!result)return;
+  anchor(el,result.address);
+  el.title='View address · '+result.host;
+  if(globalThis.dayfoldExternalLinks===true&&result.web)return;
+  const show=e=>{e.preventDefault();e.stopPropagation();inspect(result)};
+  el.addEventListener('click',show);el.addEventListener('auxclick',show);
+ }
+ function original(job,body,text){
+  const area=document.querySelector('.preview');
+  if(!job||typeof body.html!=='string'||!body.html)return false;
+  const story=element('div','mail-story'),lost=new Set();
+  const again=run=>{
+   lost.add(run);
+   if(story.querySelector('#retryInline'))return;
+   const bar=element('div','picture-consent'),button=element('button',null,'Try again');
+   button.id='retryInline';
+   bar.append(element('span',null,'An embedded picture didn’t load.'),button);
+   button.onclick=()=>{const runs=[...lost];lost.clear();bar.remove();runs.forEach(go=>go())};
+   story.prepend(bar);
+  };
+  const part=key=>inline(job,key).then(src=>{
+   if(src!==null||job!==message)return src;
+   job.images.delete(key);
+   return new Promise(done=>again(()=>done(part(key))));
+  });
+  const view=mailOriginal.render(body,{part,remote:{pixels},open});
+  if(!view)return false;
+  story.append(view.host);
+  const allowed=view.outside.filter(address=>{const url=destination(address);return url?.secure&&url.web});
+  if(data?.capabilities?.pictures===true)fetched(job,view,story,allowed);
+  else staged(job,view,story,allowed);
+  area.replaceChildren(story);
+  switcher(area,story,text,()=>view.suspend?.());
+  return view.text||readable(text)?'text':'pictures';
+ }
+ // The server fetches each picture, so the sender never sees this device.
+ function fetched(job,view,story,list){
+  const failed=[];
+  const run=async()=>{
+   for(let address;job===message&&(address=list.shift());){
+    let bits;
+    try{bits=pixels((await api('message',{id:job.id,picture:address},true)).base64)}catch{}
+    if(job===message&&!view.apply(address,bits))failed.push(address);
+   }
+  };
+  Promise.all(Array.from({length:4},run)).then(()=>{
+   if(job!==message||!failed.length)return;
+   const bar=element('div','picture-consent'),button=element('button',null,'Try again');
+   button.id='retryPictures';
+   bar.append(element('span',null,failed.length===1?'A picture didn’t load.':failed.length+' pictures didn’t load.'),button);
+   button.onclick=()=>{bar.remove();fetched(job,view,story,failed)};
+   story.prepend(bar);
+  });
+ }
+ // Without a server, the app loads up to eight pictures after each real click.
+ function staged(job,view,story,list,retry){
+  view.suspend=null;
+  if(!list.length||globalThis.dayfoldPictures!==true)return;
+  const bar=element('div','picture-consent'),batch=list.slice(0,8),missed=[];
+  bar.append(element('span',null,retry?'Some pictures didn’t load.':'Loading pictures can tell the sender you opened this message.'));
+  const button=element('button',null,'Load Pictures');button.id='loadPictures';
+  const stage=element('div','picture-stage');stage.setAttribute('aria-hidden','true');
+  const slots=batch.map(address=>{
+   const slot=element('span','picture-slot');
+   slot.dataset.picture=address;stage.append(slot);return slot;
+  });
+  button.onclick=e=>{
+   if(!e.isTrusted||job!==message||document.hidden)return;
+   bar.remove();
+   let left=batch.length;
+   const done=()=>{
+    if(--left)return;
+    stage.remove();
+    const rest=list.slice(8);
+    if(job===message)staged(job,view,story,[...rest,...missed],!rest.length);
+   };
+   batch.forEach((address,i)=>{
+    const img=element('img','mail-picture'),slot=slots[i];
+    img.referrerPolicy='no-referrer';
+    let over=false;
+    const finish=shown=>{if(over)return;over=true;watch.disconnect();if(!shown)missed.push(address);done()};
+    const watch=new MutationObserver(()=>{if(!slot.contains(img))finish()});
+    watch.observe(slot,{childList:true});
+    img.onerror=()=>finish();
+    img.onload=()=>{
+     let shown=false;
+     try{
+      const paper=document.createElement('canvas');
+      paper.width=img.naturalWidth;paper.height=img.naturalHeight;
+      paper.getContext('2d').drawImage(img,0,0);
+      shown=job===message&&view.apply(address,paper.toDataURL('image/png'));
+     }catch{}
+     finish(shown);
+    };
+    slot.append(img);
+   });
+   // Leaving the story cancels the native batch. Keep its pictures retryable.
+   view.suspend=()=>slots.forEach(slot=>slot.querySelector('img:not([src])')?.remove());
+  };
+  bar.append(button);story.prepend(bar,stage);
+ }
  function formatted(job,body,text){
+  try{const shown=original(job,body,text);if(shown)return shown}catch{}
   const area=document.querySelector('.preview');
   if(!job||!Array.isArray(body.blocks)||!body.blocks.length||body.blocks.length>2048)return false;
   const kit=pictures(job,body),bodyView=element('div','mail-story');
@@ -238,16 +354,7 @@ const mailReader=(()=>{
   if(!hasContent&&!bodyView.querySelector('.picture-slot'))return false;
   kit.control(bodyView);
   area.replaceChildren(bodyView);
-  if(!readable(text))return hasContent?'text':'pictures';
-  const mode=element('button','mail-view-switch','Plain text');
-  mode.id='viewMode';
-  mode.onclick=()=>{
-   const plain=area.contains(bodyView);
-   if(plain){kit.suspend();displayText(text)}
-   else area.replaceChildren(bodyView);
-   mode.textContent=plain?'Formatted':'Plain text';
-  };
-  area.parentNode.querySelector('.eyebrow').append(mode);
+  switcher(area,bodyView,text,kit.suspend);
   return hasContent?'text':'pictures';
  }
  return {formatted,readable,link,destination};

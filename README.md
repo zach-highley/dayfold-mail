@@ -78,9 +78,11 @@ Try `kind:receipts`, `trip:london`, `is:reply`, `is:archived`, `category:warm`, 
 
 ## Reading and replying
 
-Dayfold rebuilds headings, paragraphs, buttons, lists and pictures from supported mail. **Plain text** is available alongside a formatted message. Oversized or unsupported documents may show only text. No scripts or sender styles run. Inspect the address before visiting a link. **Load Pictures** requests remote images for that message. The sender may learn your network address and that you opened the message. Embedded pictures come from the message itself.
+Dayfold shows a message the way its sender designed it, with the original fonts, colors, buttons, layout and pictures. **Plain text** is available alongside it. Scripts, forms, frames and web fonts never run. The design stays in its own box and cannot change the inbox. Unsupported documents use a simpler view or text only. Inspect the address before visiting a link.
 
-If a picture fails, choose **Load Pictures** again for missing outside images or **Try again** for embedded ones. Buttons made from images can still show a link label when the image is unavailable. A link label is supplied by the sender. Always check the destination.
+With a Dayfold server, outside pictures load when you open the message. The server fetches them, so the sender sees the server’s network address and not your device’s. The sender may still learn that you opened the message. Dayfold skips tiny tracking pixels marked as such. Without a server, **Load Pictures** requests up to eight pictures at a time from your device. Embedded pictures come from the message itself.
+
+If a picture fails, choose **Try again** or **Load Pictures**. Buttons made from images can still show a link label when the image is unavailable. A link label is supplied by the sender. Always check the destination.
 
 If the full message is unavailable, **Try again** requests it once. A preview can end in the middle of a sentence or link, so it cannot be forwarded. Attachments remain available even when there is no text.
 

@@ -18,7 +18,7 @@ const body={from:'owner@example.test',to:['person+test@example.test'],cc:['copy@
 const draft={id,rev:0,...body},saved={id,rev:1};
 const confirm=token=>({token,confirm:'send-once'});
 
-function fixture(t,{transport={},durable=false}={}){
+function fixture(t,{transport={},durable=false,picture}={}){
   const dir=durable?mkdtempSync(join(tmpdir(),'TEST-mail-')):null;
   const file=dir?join(dir,'mail.sqlite'):':memory:';
   const now=Math.floor(Date.now()/1000);
@@ -28,7 +28,7 @@ function fixture(t,{transport={},durable=false}={}){
   const choices=store(':memory:');
   let app,serve;
   function open(){
-    app=mail(file,transport);
+    app=mail(file,transport,picture);
     serve=handler({origin,choices,read:()=>data,permitted:p=>[first,second].includes(p),mail:app});
   }
   open();
@@ -223,4 +223,22 @@ test('TEST sender transport replacement invalidates a review with an identical a
   f.data.generation++;
   assert.equal((await f.call('submit',confirm(token))).status,409);
   assert.equal(send.mock.callCount(),0);
+});
+test('TEST sender markup is bounded and pictures need an open message and a fetcher',async t=>{
+  let result={text:'TEST',replyTo:'',attachments:[],html:'<p>TEST</p>',cids:{a:'1.2',b:'../x'}};
+  const picture=t.mock.fn(async url=>url.endsWith('ok')?'iVBO':undefined),read=async()=>result;
+  const {call,item}=fixture(t,{transport:{read},picture});
+  assert.equal((await call('inbox')).value.capabilities.pictures,true);
+  let body=(await call('message',{id:item.id})).value;
+  assert.equal(body.html,'<p>TEST</p>');assert.deepEqual(body.cids,{a:'1.2'});
+  result={...result,html:'x'.repeat(1048577)};
+  body=(await call('message',{id:item.id})).value;
+  assert(!('html' in body)&&!('cids' in body));
+  assert.deepEqual((await call('message',{id:item.id,picture:'https://a.example.test/ok'})).value,{base64:'iVBO'});
+  assert.equal((await call('message',{id:item.id,picture:'https://a.example.test/no'})).status,404);
+  assert.equal((await call('message',{id:'f'.repeat(32),picture:'https://a.example.test/ok'})).status,404);
+  assert.equal(picture.mock.callCount(),2);
+  const plain=fixture(t,{transport:{read}});
+  assert(!('pictures' in (await plain.call('inbox')).value.capabilities));
+  assert.equal((await plain.call('message',{id:plain.item.id,picture:'https://a.example.test/ok'})).status,404);
 });

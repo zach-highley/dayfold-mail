@@ -67,7 +67,7 @@ Choosing **Open in browser** asks the system to look up the hostname. Dayfold de
 
 ## Pictures in a message
 
-Dayfold can display pictures included in the message. Pictures hosted elsewhere stay off until you tap **Load Pictures** for that message. Loading them can reveal your IP address and the time you opened the message to the sender. Even a picture address can identify you.
+Dayfold can display pictures included in the message. With a Dayfold server, pictures hosted elsewhere load through that server when you open the message. Without a server, they stay off until you tap **Load Pictures**, and loading them can reveal your IP address. Either way the sender can learn when you opened the message. Even a picture address can identify you.
 
 The native app requests up to eight distinct public HTTPS pictures, two at a time. It sends no cookies, credentials or referring address and follows no redirects. It accepts JPEG, PNG, GIF and WebP images up to 1 MiB and 8 megapixels. The app displays a resized still image. If a request is blocked, times out or exceeds a limit, the reader shows the description or “Picture unavailable.”
 

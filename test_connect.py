@@ -118,6 +118,9 @@ class TestBridge(unittest.TestCase):
         part, = self.talk(dict(request, part='2'))
         self.assertEqual(part['value'], dict(name='image-2.png', base64='YWJj'))
         self.first.attachment.assert_called_once_with('TEST-1', 'internal-image-id')
+        self.first.message.return_value['cids'] = {'a': '1'}
+        body = connect.read(self.first, 'TEST-1', '')
+        self.assertEqual((body['html'], body['cids']), ('<script>hidden</script>', {'a': '1'}))
         for invalid in ['', [], {}, None]:
             self.first.message.return_value['blocks'] = invalid
             self.assertNotIn('blocks', connect.read(self.first, 'TEST-1', ''))

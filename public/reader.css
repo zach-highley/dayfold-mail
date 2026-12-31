@@ -1,7 +1,12 @@
-/* Reflow mail in the reader's type and color scheme. Never use sender CSS. */
+/* Sender designs stay in their own contained box. Nothing can draw over the inbox. */
+.mail-original{contain:content;isolation:isolate;position:relative;max-width:100%;min-width:0}
+.mail-original.designed{border-radius:10px;background:#fff}
+.picture-stage{position:absolute;width:0;height:0;overflow:hidden;visibility:hidden}
+/* The fallback reflows mail in the reader's type and color scheme. */
 @media(min-width:741px){
  /* Leave room for the reader's two existing inline gutters. */
  #reader .body{max-width:calc(66ch + clamp(52px,5.6vw,96px))}
+ #reader .body:has(.mail-original.designed){max-width:calc(760px + clamp(52px,5.6vw,96px))}
 }
 .mail-story{max-width:100%;white-space:normal;line-height:1.6;min-width:0}
 .mail-story :is(p,h3,h4,h5,blockquote,pre){font:inherit;color:inherit;white-space:pre-wrap;

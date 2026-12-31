@@ -169,6 +169,8 @@ def read(client, uid, part):
         'to' in data and 'cc' in data and gmail._address(reply)) else {}
     if isinstance(data.get('blocks'), list) and data['blocks']:
         visible['blocks'] = data['blocks']
+    if isinstance(data.get('html'), str) and data['html'] and isinstance(data.get('cids'), dict):
+        visible.update(html=data['html'], cids=data['cids'])
     return dict(text=data['text'], replyTo=clean(reply), **visible, attachments=[
         dict(part=str(i), name=filename(entry), size=entry['size'])
         for i, entry in enumerate(attachments, 1)])

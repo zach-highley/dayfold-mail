@@ -14,7 +14,7 @@ async function start(link, root, port = 8811, {managed = false} = {}) {
   const filters = categories(file('categories.sqlite'));
   const delivery = require('./delivery.cjs').delivery(file('delivery.sqlite'));
   const display = require('./preferences.cjs').preferences(file('preferences.sqlite'));
-  const client = mail(file('mail.sqlite'), link);
+  const client = mail(file('mail.sqlite'), link, require('./pictures.cjs').pictures());
   const agent = assistant(file('settings.sqlite'), choices, null);
   let current, timer, server, manager, closed = false, generation = 0;
   function close() {

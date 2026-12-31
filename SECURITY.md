@@ -29,9 +29,9 @@ The optional HTTPS setup page at `/connect` has the same peer and hostname check
 
 ## Reading untrusted messages
 
-A bounded parser converts supported markup to text runs, buttons and picture references. The client creates its own document elements. It ignores sender styles, active content and arbitrary HTML. Support for formatted messages is intentionally incomplete. Unrecognized or excessive markup can fall back to plain text.
+Sender HTML is limited to 1 MiB and is never inserted into the page. The client parses it in an inert document and rebuilds only allowed elements and attributes inside a shadow root. Scripts, event handlers, forms, frames, SVG, media, web fonts and imports are dropped. Sender styles apply only inside that root. Values that could load a resource, fix content over the inbox or select the host are removed. The box clips its contents. The page's content security policy stays in force. If the original view is unavailable, a bounded parser converts supported markup to text runs, buttons and picture references.
 
-Inline pictures can load from the authorized server. Opening a message alone does not request sender-hosted pictures. Choosing **Load Pictures** lets the client request images over HTTPS for that message. This can disclose your IP address, request time and identifiers the sender included in the URL. The browser uses its network and cookie settings and can follow redirects. Native clients use stricter request and image limits. Do not request pictures from untrusted senders. Opening an external link starts a separate browser or app session subject to its own policies.
+Inline pictures load from the authorized server. With a Dayfold server, opening a message also requests its outside pictures. `pictures.cjs` accepts only HTTPS on port 443, resolves the host itself, refuses any private or reserved address, rechecks up to three redirects and returns only JPEG, PNG, GIF or WebP up to 6 MB. It sends no cookies, credentials or referring address. The sender can learn the server's address, the request time and identifiers in the URL. Without a server, nothing outside loads until you choose **Load Pictures**, and the native client applies its own stricter limits. Opening an external link starts a separate browser or app session subject to its own policies.
 
 ## Mail and AI
 

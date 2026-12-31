@@ -166,6 +166,8 @@ class GmailTests(unittest.TestCase):
         self.respond(PROFILE, data, {'data': encoded(html)}, {'data': encoded(b'IMG')})
         result = self.client.message('a1')
         self.assertEqual(result['text'], 'TEST plain')
+        self.assertEqual(result['html'], html.decode())
+        self.assertEqual(result['cids'], {'TEST@example.test': '2'})
         runs = [r for b in result['blocks'] for r in b['runs']]
         self.assertIn({'text': 'TEST rich', 'bold': True}, runs)
         self.assertEqual([r['image'] for r in runs if 'image' in r],
@@ -186,6 +188,8 @@ class GmailTests(unittest.TestCase):
         self.respond(PROFILE, data, data)
         result = self.client.message('a1')
         self.assertEqual(result['text'], 'TEST')
+        self.assertEqual(result['cids'], {})
+        self.assertNotIn('ATTACHED', result['html'])
         self.assertNotIn('part:', str(result['blocks']))
         self.assertNotIn('ATTACHED', str(result['blocks']))
         self.assertEqual(len(result['attachments']), 3)

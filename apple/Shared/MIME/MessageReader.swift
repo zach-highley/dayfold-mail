@@ -1,6 +1,6 @@
 import Foundation
 
-/// A bounded MIME reader. Never display raw markup. Only a user-opened message
+/// A bounded MIME reader. Raw markup reaches only the isolated original view. Only a user-opened message
 /// is loaded, and the selected part is the only downloadable data returned.
 struct MessageReader {
     private typealias Fields = [String: [String]]
@@ -29,6 +29,11 @@ struct MessageReader {
         let text = plain.trimmingCharacters(in: .whitespacesAndNewlines)
         var result: [String:Any] = ["attachments":files, "text":text.isEmpty ? rendered.text : text]
         if !rendered.blocks.isEmpty { result["blocks"] = rendered.blocks }
+        // Untrusted markup for original.js, which rebuilds allowed elements only.
+        if !html.isEmpty, html.utf8.count <= 1_048_576 {
+            result["html"] = html
+            result["cids"] = cids.filter { !ambiguous.contains($0.key) }
+        }
         if let reply = MIMEText.recipients(top["reply-to"] ?? top["from"] ?? []), reply.count == 1 {
             result["replyTo"] = reply[0]
             if let to = MIMEText.recipients(top["to"] ?? []), let cc = MIMEText.recipients(top["cc"] ?? []),

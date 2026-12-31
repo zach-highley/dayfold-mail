@@ -6,7 +6,7 @@ const fileTypes = {
   '/': 'text/html', '/icon.svg': 'image/svg+xml', '/icon.png': 'image/png',
   '/manifest.webmanifest': 'application/manifest+json'
 };
-for (const code of ['search', 'inbox-policy', 'refine', 'app', 'mail-list', 'reading', 'seasons', 'reader', 'client', 'compose-files', 'recipients', 'sender', 'compose', 'accounts', 'ondevice', 'mail-settings', 'settings'])
+for (const code of ['search', 'inbox-policy', 'refine', 'app', 'mail-list', 'reading', 'seasons', 'original', 'reader', 'client', 'compose-files', 'recipients', 'sender', 'compose', 'accounts', 'ondevice', 'mail-settings', 'settings'])
   fileTypes['/' + code + '.js'] = 'text/javascript';
 for (const style of ['style', 'terminal', 'paper', 'accounts', 'settings', 'compose', 'filters', 'seasons', 'reader'])
   fileTypes['/' + style + '.css'] = 'text/css';
@@ -169,7 +169,7 @@ function handler({permitted, read, choices, origin, mail, assistant, filters, de
       if (!agent && !client && !filter && !view && !placement && !preference && !operations.has(action) && !['choice', 'undo'].includes(action))
         return end(404);
       if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return end(403);
-      const limit = action === 'save' ? 12400000 : action === 'googleClient' ? 32768 : operations.has(action) ? 4096 : 1024;
+      const limit = action === 'save' ? 12400000 : action === 'googleClient' ? 32768 : action === 'message' ? 10240 : operations.has(action) ? 4096 : 1024;
       let data = '';
       req.setEncoding?.('utf8');
       for await (const chunk of req) { data += chunk; if (data.length > limit) return end(413); }

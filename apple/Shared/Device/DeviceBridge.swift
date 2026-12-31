@@ -6,7 +6,7 @@ import Foundation
 /// registered handler, even if it claims to use the same interface.
 @MainActor
 final class DeviceBridge: NSObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply {
-    private static let scripts = Set("accounts app client compose-files compose inbox-policy mail-list mail-settings ondevice reader reading recipients refine search seasons sender settings".split(separator:" ").map(String.init))
+    private static let scripts = Set("accounts app client compose-files compose inbox-policy mail-list mail-settings ondevice original reader reading recipients refine search seasons sender settings".split(separator:" ").map(String.init))
     private static let styles = Set("accounts compose filters paper reader seasons settings style terminal".split(separator:" ").map(String.init))
     private let root = ServerOrigin.device
     private let accounts: DeviceAccounts

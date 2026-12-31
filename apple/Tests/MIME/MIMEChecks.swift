@@ -45,7 +45,12 @@ import Foundation
         """
         let mail = Data(source.replacingOccurrences(of:"\n",with:"\r\n").utf8)
         let body = try object(MessageReader.read(mail))
-        let result = String(decoding: try MessageReader.read(mail), as: UTF8.self)
+        // Raw markup goes only to original.js. The text and blocks stay projected.
+        precondition((body["html"] as? String)?.contains("cid:picture") == true)
+        precondition(body["cids"] as? [String:String] == ["picture":"2"])
+        var projected = body
+        projected["html"] = nil
+        let result = String(decoding: try JSONSerialization.data(withJSONObject: projected), as: UTF8.self)
         precondition(body["replyTo"] as? String == "reply@example.test")
         precondition(body["to"] as? [String] == ["reader@example.test"])
         precondition((body["cc"] as? [String])?.count == 2)

@@ -177,11 +177,11 @@ def image_part(kind, name, headers, number, cids):
 
 
 def rich_body(html, cids):
-    """Only return projected reader blocks. Never forward raw HTML or provider IDs."""
+    """Return the sender's bounded markup and a block fallback. Never forward provider IDs."""
     if not html or len(html) > HTML_LIMIT:
         return {}
     blocks = reader.reader_blocks(html, {cid: part for cid, part in cids.items() if part})
-    return {'blocks': blocks} if blocks else {}
+    return dict(reader.reader_original(html, cids), **({'blocks': blocks} if blocks else {}))
 
 
 def html_fallback(markup, parser):
