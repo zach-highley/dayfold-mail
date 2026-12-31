@@ -50,11 +50,14 @@ final class LocalMac: XCTestCase {
         web.frame = NSRect(x:0,y:0,width:1210,height:770)
         window.contentView = web
         window.setContentSize(web.frame.size)
+        // A covered window counts as hidden, and a hidden page waits to load mail.
+        window.level = .floating
         window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
         for _ in 0..<125 {
             try await Task.sleep(nanoseconds:120_000_000)
             if session.problem != nil { break }
-            let ready = try? await web.evaluateJavaScript("document.querySelector('.mail-story')?.textContent?.includes('Hello Alex') === true") as? Bool
+            let ready = try? await web.evaluateJavaScript("document.querySelector('.mail-original')?.shadowRoot?.textContent?.includes('Hello Alex') === true") as? Bool
             if ready == true && session.ready { break }
         }
         try await capture(window,"02-Inbox")
@@ -67,7 +70,7 @@ final class LocalMac: XCTestCase {
         XCTAssertEqual(web.url,ServerOrigin.device.url)
         XCTAssertTrue(session.ready)
         XCTAssertEqual(check?.last,"2")
-        let action = try await web.evaluateJavaScript("document.querySelector('.mail-action')?.textContent") as? String
+        let action = try await web.evaluateJavaScript("document.querySelector('.mail-original')?.shadowRoot?.querySelector('a.button')?.textContent") as? String
         XCTAssertEqual(action,"See the plan")
         let status = try await web.callAsyncJavaScript("""
             const res = await dayfoldDevice.request('status');

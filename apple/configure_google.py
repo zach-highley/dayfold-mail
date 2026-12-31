@@ -49,6 +49,8 @@ def configure(path, client, check):
         return 'Both targets already match.'
     if check:
         raise ValueError('The project has no Google client yet.')
+    if any((directory/'.git').exists() for directory in path.resolve().parents):
+        raise ValueError('Use a private build copy outside your Git checkout. See apple/GOOGLE.md.')
     with tempfile.NamedTemporaryFile(dir=path.parent, mode='w', delete=False) as file:
         temp = Path(file.name)
         file.write(result)

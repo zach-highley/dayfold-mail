@@ -41,7 +41,9 @@ configured app does not need to open Google Cloud.
    Match the bundle ID exactly and supply the correct Apple team and app
    identifiers when applicable. A server's Web or Desktop client has a
    different callback and cannot be used here.
-4. From `apple/` run `python3 -IB configure_google.py`. Paste only the
+4. Copy the source to a private folder outside Git, so your client ID stays
+   out of the repository. From its `apple/` folder run
+   `python3 -IB configure_google.py`. Paste only the
    **public iOS client ID** at its prompt. The utility adds `GIDClientID`
    and the reversed URL scheme to both targets, preserving the setup link.
    It stops on a conflicting registration. It has no network calls.

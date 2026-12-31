@@ -68,6 +68,16 @@ class Configuration(unittest.TestCase):
         self.invoke()
         self.invoke(check=True)
 
+    def test_leave_git_project_unconfigured(self):
+        # Covers .git files in linked worktrees and directories in normal checkouts.
+        git = self.path.parent/'.git'
+        git.write_text('gitdir: TEST')
+        self.invoke(ok=False)
+        git.unlink()
+        git.mkdir()
+        self.invoke(ok=False)
+        self.assertEqual(self.path.read_text(), self.original)
+
 
 if __name__ == '__main__':
     unittest.main()

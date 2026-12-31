@@ -9,10 +9,11 @@ from threading import Thread
 APPLE = Path(__file__).resolve().parents[1]
 PAGE = b"""<!doctype html><title>TEST pending</title>
 <div class="eyebrow"></div><div class="preview"></div>
-<script src="/reader.js"></script><script src="/test.js"></script>"""
+<script src="/original.js"></script><script src="/reader.js"></script><script src="/test.js"></script>"""
 SCRIPT = b"""
 'use strict';
 const message={id:'TEST'};
+const data={capabilities:{}};
 async function api(method,{id,part}){
   if(method!=='message'||id!=='TEST'||part!=='TEST')throw Error();
   const response=await fetch('/inline.png');
@@ -24,12 +25,24 @@ function verify(){
   const area=document.querySelector('.preview');
   area.addEventListener('load',event=>{
     const img=event.target;
-    if(img.naturalWidth>0 && img.src.startsWith('blob:'+location.origin+'/'))document.title='TEST passed';
+    if(img.naturalWidth>0 && img.src.startsWith('blob:'+location.origin+'/'))original();
   },true);
   area.addEventListener('error',()=>{document.title='TEST failed'},true);
   const runs=[{image:'part:TEST',alt:'TEST inline image'}];
-  const data={attachments:[{part:'TEST',size:4096}],blocks:[{kind:'p',runs}]};
-  if(!mailReader.formatted(message,data,''))throw Error();
+  const body={attachments:[{part:'TEST',size:4096}],blocks:[{kind:'p',runs}]};
+  if(!mailReader.formatted(message,body,''))throw Error();
+}
+// The sender's own layout must show the same embedded picture.
+function original(){
+  const body={attachments:[{part:'TEST',size:4096}],cids:{'pic@test':'TEST'},blocks:[],
+    html:'<table><tr><td><img src="cid:pic@test" alt="TEST"></td></tr></table>'};
+  if(!mailReader.formatted(message,body,'')){document.title='TEST failed';return}
+  const check=setInterval(()=>{
+    const img=document.querySelector('.mail-original')?.shadowRoot.querySelector('img');
+    if(img?.naturalWidth>0 && img.src.startsWith('blob:'+location.origin+'/')){
+      clearInterval(check);document.title='TEST passed';
+    }
+  },50);
 }
 try{verify()}catch{document.title='TEST failed'}
 """
@@ -72,6 +85,7 @@ def main():
             server.assets = {
                 '/': ('text/html', PAGE), '/test.js': ('text/javascript', SCRIPT),
                 '/reader.js': ('text/javascript', (APPLE.parent / 'public/reader.js').read_bytes()),
+                '/original.js': ('text/javascript', (APPLE.parent / 'public/original.js').read_bytes()),
                 '/inline.png': ('image/png', icon.read_bytes()),
             }
             server.cookie = 'TEST=' + token_hex(24)
@@ -83,7 +97,7 @@ def main():
                     raise RuntimeError('TEST inline image was never requested')
             finally:
                 server.shutdown()
-    print('TEST authenticated inline image decoded as same-origin blob under native content rules')
+    print('TEST authenticated inline image decoded in both mail views under native content rules')
 
 
 if __name__ == '__main__':

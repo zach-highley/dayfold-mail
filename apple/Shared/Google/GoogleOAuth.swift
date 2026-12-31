@@ -19,8 +19,8 @@ struct GoogleConfiguration: Sendable {
                        options: .regularExpression) != nil,
               let entries = info?["CFBundleURLTypes"] as? [[String: Any]] else { return nil }
         let reversed = id.split(separator: ".").reversed().joined(separator: ".")
-        guard entries.contains(where: { ($0["CFBundleURLSchemes"] as? [String])?.contains(reversed) == true })
-            else { return nil }
+        let schemes = entries.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+        guard schemes.filter({ $0 == reversed }).count == 1 else { return nil }
         clientID = id
         scheme = reversed
     }

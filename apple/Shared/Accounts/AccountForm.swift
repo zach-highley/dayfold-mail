@@ -153,7 +153,8 @@ struct AccountForm: View {
         Section {
             if GoogleAuthorization.available {
                 if let existing { Text(existing.address).privacySensitive() }
-                Text("Choose your account in Google’s sign-in window. Dayfold asks to read your Gmail Inbox and opens messages on this device.")
+                Text("Choose your account in Google’s window. The permission covers reading all your mail. Dayfold loads up to 50 recent Inbox messages and opens full messages on this device.")
+                Link("How Dayfold uses your mail",destination:URL(string:"https://zach-highley.github.io/dayfold-mail/privacy.html")!)
             } else {
                 Text("Google sign-in isn’t configured for this build. You can use Gmail through a connected Dayfold server.")
             }
@@ -175,6 +176,8 @@ struct AccountForm: View {
         } footer: {
             if !sending {
                 Text("Read and organize mail in Dayfold. Reconnect later to enable sending.")
+            } else if selected == .google {
+                Text("Dayfold will also ask for permission to send through Gmail. You review and confirm every message.")
             } else if selected == .email {
                 Text("Use your provider’s SMTP server. It must accept your full address and the same app password. You review each send.")
             } else {

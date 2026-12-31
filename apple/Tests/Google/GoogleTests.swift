@@ -161,6 +161,8 @@ enum GoogleTests {
         precondition(configuration(client, "wrong") == nil)
         precondition(configuration("TEST", scheme) == nil)
         precondition(GoogleConfiguration(nil) == nil)
+        precondition(GoogleConfiguration(["GIDClientID": client,
+            "CFBundleURLTypes": [["CFBundleURLSchemes": [scheme, scheme]]]]) == nil)
         let config = configuration(client, scheme)!
         let fixture = TestGoogle(true)
         let http = GoogleHTTP { try await fixture.respond($0, $1) }
