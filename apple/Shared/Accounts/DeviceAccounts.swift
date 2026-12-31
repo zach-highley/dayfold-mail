@@ -13,6 +13,8 @@ final class DeviceAccounts: ObservableObject {
     @Published private(set) var restored = false
     @Published private(set) var error: String?
     @Published private(set) var membership = UUID()
+    /// The mailbox added most recently, until the accounts screen closes.
+    @Published private(set) var added: MailAccount?
     private var mailbox: DeviceMailbox?
     private var restoring = false
     private var generation: Int?
@@ -68,14 +70,22 @@ final class DeviceAccounts: ObservableObject {
     }
 
     func connect(_ login: MailLogin, replacing:String?) async throws {
-        do { sync(try await local().connect(login,replacing:replacing),accountChange:true) }
-        catch {
+        do {
+            let state = try await local().connect(login,replacing:replacing)
+            // Set before membership changes: that change closes Settings
+            // unless there is a new account to follow up.
+            added = replacing == nil ? login.account : nil
+            sync(state,accountChange:true)
+        } catch {
             await recoverChange()
             throw error
         }
     }
 
+    func finishAdding() { added = nil }
+
     func disconnect(_ account: MailAccount) async throws {
+        added = nil
         do { sync(try await local().disconnect(account),accountChange:true) }
         catch {
             await recoverChange()
@@ -83,11 +93,15 @@ final class DeviceAccounts: ObservableObject {
         }
     }
 
-    func refresh(force:Bool) async throws -> [String] {
+    func refresh(force:Bool, resumed:Bool = false) async throws -> [String] {
         let root = membership
         let store = try local()
+        #if os(iOS)
+        let time = BackgroundTime()
+        defer { time.end() }
+        #endif
         let state: DeviceMailbox.State
-        do { state = try await store.refresh(force:force) }
+        do { state = try await store.refresh(force:force,resumed:resumed) }
         catch {
             let current = await store.state
             if root == membership { failed = current.failed; reconnect = current.reconnect }
@@ -106,3 +120,23 @@ final class DeviceAccounts: ObservableObject {
         Task { await mailbox.clearOpenMessage() }
     }
 }
+
+#if os(iOS)
+/// Lets a check already in progress finish after the app leaves the screen.
+@MainActor
+private final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask(withName:"Check mail") { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+#endif

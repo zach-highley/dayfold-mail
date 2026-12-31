@@ -3,7 +3,10 @@ import SwiftUI
 struct AccountForm: View {
     let choice: AccountChoice
     let existing: MailAccount?
+    /// Opens the provider's sign-in at once, for a second or later account.
+    let immediate: Bool
     let finished: () -> Void
+    @State private var started = false
     @State private var address = ""
     @State private var login = ""
     @State private var password = ""
@@ -19,9 +22,12 @@ struct AccountForm: View {
     @FocusState private var focused: Focus?
     private enum Focus { case email, password, imap, smtp, user }
 
-    init(choice:AccountChoice, existing:MailAccount?, finished:@escaping () -> Void) {
+    init(choice:AccountChoice, existing:MailAccount?, sending:Bool = false, immediate:Bool = false,
+         finished:@escaping () -> Void) {
         self.choice = choice
         self.existing = existing
+        self.immediate = immediate && choice == .google && existing == nil
+        _sending = State(initialValue:sending)
         self.finished = finished
         if let existing {
             _address = State(initialValue:existing.address)
@@ -118,6 +124,11 @@ struct AccountForm: View {
             verifyServers = false
         }
         .onChange(of:smtp) { _, _ in verifyServers = false; error = "" }
+        .onAppear {
+            guard immediate, !started else { return }
+            started = true
+            connect()
+        }
         .onDisappear { operation?.cancel(); google?.cancel(); password = "" }
         .safeAreaInset(edge:.bottom) {
             if operation != nil {

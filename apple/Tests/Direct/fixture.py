@@ -52,7 +52,10 @@ class Mailbox:
             request += part
             if request.endswith(b'\r\n'):
                 break
-        if request == FETCH + b'\r\n':
+        if request == FETCH + b'\r\n' and 'read' in self.events and 'dropped' not in self.events:
+            # The first check after the relaunch loses its connection.
+            self.events.append('dropped')
+        elif request == FETCH + b'\r\n':
             self.events.append('preview')
             conn.sendall(b'* 1 FETCH (UID 71 FLAGS () INTERNALDATE "' + self.instant +
                          b'" BODY[HEADER.FIELDS (' + FIELDS + b')] ' + literal(self.header) +
@@ -76,7 +79,9 @@ class Mailbox:
     def passed(self):
         return (self.events[:3] == ['refused', 'preview', 'quit']
                 and self.events.count('quit') == 1 and self.events.count('read') >= 2
-                and all(event in ('preview', 'read') for event in self.events[3:]))
+                and self.events.count('dropped') == 1 and self.events[-1] != 'dropped'
+                and 'preview' in self.events[self.events.index('dropped'):]
+                and all(event in ('preview', 'read', 'dropped') for event in self.events[3:]))
 
 
 @contextlib.contextmanager

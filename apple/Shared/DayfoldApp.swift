@@ -95,7 +95,7 @@ struct RootView: View {
                 if device.restored {
                     Inbox(origin:.device,settings:$settings)
                         .id(device.membership)
-                        .sheet(isPresented:$settings) {
+                        .sheet(isPresented:$settings,onDismiss:device.finishAdding) {
                             AccountManager(device:device) { address in
                                 guard managed == nil, let origin = ServerOrigin(address) else { return }
                                 settings = false
@@ -117,13 +117,13 @@ struct RootView: View {
             } else {
                 AddAccount { value in
                     guard managed == nil else { return }
-                    if !value.isEmpty { server = value }
-                    settings = false
+                    if !value.isEmpty { server = value; settings = false }
                 }
             }
         }
         .onChange(of: managed ?? server) { _, _ in settings = false; sessionID = UUID() }
-        .onChange(of: device.membership) { _, _ in settings = false }
+        // A new mailbox leaves the accounts screen open, ready for the next one.
+        .onChange(of: device.membership) { _, _ in settings = device.added != nil }
         .overlay {
             if phase == .background {
                 Color(white: 0.96).ignoresSafeArea()
@@ -225,8 +225,10 @@ private struct Inbox: View {
             guard phase == .active else { return }
             // The scene owns this task. SwiftUI cancels it on a phase
             // change, a different set of mailboxes, or closing the window.
+            var resumed = true
             while !Task.isCancelled {
-                await session.foreground()
+                await session.foreground(resumed:resumed)
+                resumed = false
                 do { try await Task.sleep(for:.seconds(120)) }
                 catch { return }
             }

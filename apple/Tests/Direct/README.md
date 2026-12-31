@@ -37,7 +37,10 @@ and tries a read-only sign-in. The IMAP fixture deliberately refuses that
 first attempt. The test enables sending, enters the outgoing hostname and
 taps Add Account again. It verifies that the confirmation displays both
 hostnames before choosing Connect. SMTP only allows EHLO, authentication and QUIT.
-Any attempted submission fails the test. The first 2,048 body bytes exclude
+The first check after the relaunch loses its connection. The warning must
+appear, then clear when the app leaves the screen and returns.
+Any attempted submission fails the test. The accounts screen must stay open,
+show the new mailbox and close with Done. The first 2,048 body bytes exclude
 a unique marker. Opening the row must render the full marker. The test
 terminates the app, relaunches it without entering credentials, then reads
 the same original again.
@@ -49,7 +52,7 @@ the same original again.
   preview, a single SMTP quit and at least two full IMAP reads. Additional
   preview refreshes after setup are allowed.
 - `captures/` contains native app PNGs of the chooser, form, expected
-  refusal, Inbox and reader in the requested appearance, plus the
+  refusal, accounts screen, Inbox and reader in the requested appearance, plus the
   server confirmation, restored Inbox and second read. An unexpected step failure may include
   a named app screenshot. The runner does not capture the host display.
 - `device.txt` identifies the single TEST simulator for recovery after

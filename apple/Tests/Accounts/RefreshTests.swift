@@ -15,19 +15,20 @@ import Vision
             precondition(!health.allows(id,time:time+delay-1,manual:false))
             precondition(health.allows(id,time:time+delay,manual:false))
             precondition(health.allows(id,time:time+1,manual:true))
+            precondition(health.interrupted)
         }
         for failure in [StandardFailure.authentication as Error, GoogleMailError.reconnect] {
             health.record(.classify(failure),id:id,time:now)
             health = try JSONDecoder().decode(RefreshHealth.self,from:JSONEncoder().encode(health))
             precondition(!health.allows(id,time:now+100_000,manual:true))
             precondition(!health.allows(id,time:now+100_000,manual:false))
-            precondition(health.reconnect == [id])
+            precondition(health.reconnect == [id] && !health.interrupted)
             health.clear(id)
             precondition(health.reconnect.isEmpty)
         }
         health.record(.later,id:id,time:now)
         health.record(.success([]),id:id,time:now)
-        precondition(health.allows(id,time:now,manual:false))
+        precondition(health.allows(id,time:now,manual:false) && !health.interrupted)
         for (age,failed) in [(90000,false),(3600,false),(25,true),(10,false)] {
             let info = try InboxSnapshot(accounts:[account],summaries:[id:MailSummary(checked:now-age,rows:[])],
                 generation:3,failed:failed ? [id] : [],now:now)

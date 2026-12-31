@@ -42,10 +42,11 @@ private actor TestGoogle {
     private var sending: Bool
     private var expectedVerifier = ""
     private var lookups = 0
+    private var dropped = Set<String>()
 
     init(_ sending: Bool) { self.sending = sending }
 
-    func set(_ mode: String) { self.mode = mode }
+    func set(_ mode: String) { self.mode = mode; dropped = [] }
     func expect(_ value: String) { expectedVerifier = value }
     func counts() -> [Int] { [calls, exchanges, submissions] }
     func threadChecks() -> Int { lookups }
@@ -57,6 +58,12 @@ private actor TestGoogle {
         func reply(_ value: [String: Any], status: Int = 200) -> GoogleHTTP.Reply {
             GoogleHTTP.Reply(status: status, body: try! JSONSerialization.data(withJSONObject: value))
         }
+        // Fail the first attempt at each address, then answer normally.
+        if ["dropped","busy"].contains(mode), dropped.insert(url.absoluteString).inserted {
+            if mode == "busy" { return reply([:], status:429) }
+            throw URLError(.networkConnectionLost)
+        }
+        if mode == "offline" { throw URLError(.notConnectedToInternet) }
         if mode == "redirect" { return reply([:], status: 307) }
         if mode == "oversize" { return .init(status: 200, body: Data(repeating: 0, count: limit + 1)) }
         if url.host == "oauth2.googleapis.com" {
@@ -137,6 +144,7 @@ private actor TestGoogle {
         let headers = [["name":"From","value":"TEST Name <test@example.test>"],
                        ["name":"Message-ID","value":"<parent@example.test>"],
                        ["name":"Subject","value":"=?UTF-8?B?Q2Fmw6k=?="]]
+        if mode == "archived" && id == "b2" { return reply(["id":id, "threadId":"ff01"]) }
         return reply(["id":id, "threadId":"ff01", "labelIds":labels, "snippet":"TEST &amp; more",
                       "internalDate":id == "b2" ? "1699999999000":"1700000000000", "payload":["headers":headers]])
     }
@@ -220,6 +228,24 @@ enum GoogleTests {
         await fixture.set("missing")
         let removed = try await mailbox().latest(limit: 2)
         precondition(removed.map(\.key) == ["a1"])
+        await fixture.set("archived")
+        let archived = try await mailbox().latest(limit: 2)
+        precondition(archived.map(\.key) == ["a1"])
+        for mode in ["dropped","busy"] {
+            await fixture.set(mode)
+            let recovered = try await mailbox().latest(limit: 2)
+            precondition(recovered.map(\.key) == ["a1","b2"])
+        }
+        await fixture.set("offline")
+        let initial = await fixture.counts()
+        await rejected(.unavailable) { _ = try await mailbox().latest(limit: 2) }
+        let stopped = await fixture.counts()
+        precondition(stopped[0] == initial[0] + 2)
+        // A dropped authorization code is never submitted twice.
+        await fixture.set("dropped")
+        await rejected(.unavailable) { _ = try await auth.connect(start, callback: URL(string: callback)!) }
+        let once = await fixture.counts()
+        precondition(once[0] == stopped[0] + 1)
         await fixture.set("moved")
         await rejected(.missing) { _ = try await box.message(id: "a1") }
         await fixture.set("wrong")
@@ -315,7 +341,7 @@ private func promotionChecks(_ config:GoogleConfiguration, _ credential:Data) as
         let mailbox = try GoogleMailbox(address:email,credential:credential,sending:false,configuration:config,http:http)
         let rows = try await mailbox.latest(limit:2)
         let checks = await fixture.threadChecks()
-        precondition(rows.count == 2 && checks == (mode == "saleCritical" ? 0 : 1))
+        precondition(rows.count == 2 && checks == (mode == "saleCritical" ? 0 : mode == "saleOffline" ? 2 : 1))
         let promotions = rows.filter { $0.promotion == true }
         precondition(promotions.map(\.key) == (mode == "sale" ? ["a1"] : []))
         #if TEST_PROMOTIONS

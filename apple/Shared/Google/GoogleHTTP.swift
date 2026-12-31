@@ -60,7 +60,9 @@ struct GoogleHTTP: Sendable {
         request.httpMethod = "POST"
         request.httpBody = Data(try Self.form(parameters).utf8)
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        return try await receive(request, limit: 32_768, grant: true)
+        // An authorization code works once. Only a renewal can be repeated.
+        let renewal = parameters.contains { $0 == ("grant_type", "refresh_token") }
+        return try await receive(request, limit: 32_768, grant: true, again: renewal)
     }
 
     func gmail<T: Decodable>(_ path: String, bearer: String, query: [(String, String)] = [],
@@ -75,19 +77,30 @@ struct GoogleHTTP: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body
         }
-        return try await receive(request, limit: limit, grant: false)
+        return try await receive(request, limit: limit, grant: false, again: body == nil)
     }
 
-    private func receive<T: Decodable>(_ request: URLRequest, limit: Int, grant: Bool) async throws -> T {
+    /// Leaving the app or changing networks drops requests in progress. One
+    /// repeat of a read keeps that from failing the whole mailbox. A send is
+    /// never repeated.
+    private func receive<T: Decodable>(_ request: URLRequest, limit: Int, grant: Bool, again: Bool) async throws -> T {
         try Task.checkCancellation()
-        let reply: Reply
-        do {
-            reply = try await exchange(request, limit)
-        } catch {
+        var reply: Reply?
+        do { reply = try await exchange(request, limit) }
+        catch {
             try Task.checkCancellation()
-            throw GoogleMailError.unavailable
+            guard again, error is URLError else { throw GoogleMailError.unavailable }
+        }
+        if again, reply.map({ $0.status == 429 || (500...599).contains($0.status) }) ?? true {
+            try await Task.sleep(for: .seconds(1))
+            do { reply = try await exchange(request, limit) }
+            catch {
+                try Task.checkCancellation()
+                throw GoogleMailError.unavailable
+            }
         }
         try Task.checkCancellation()
+        guard let reply else { throw GoogleMailError.unavailable }
         if reply.status == 401 || (grant && reply.status == 400) { throw GoogleMailError.reconnect }
         if reply.status == 404 && !grant { throw GoogleMailError.missing }
         guard reply.status == 200, reply.body.count <= limit,

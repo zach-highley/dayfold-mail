@@ -10,7 +10,10 @@ separate Google consent for that account.
 2. Choose **Continue with Google**. Check the app name, account and requested
    permissions in Google's window. You can cancel.
 3. On return, Dayfold verifies the address with Gmail before opening its
-   Inbox. Add other accounts through **Settings → Mail accounts → Manage accounts**.
+   Inbox. **Add another Google account** opens Google's account chooser again
+   straight away. The chooser lists accounts already signed in to your browser.
+   Choose **Done** when you have them all. You can return through
+   **Settings → Mail accounts → Manage accounts**.
    Each sign-in belongs to one device. Choose **Reconnect or change access**
    to change whether that account can send.
 4. Disconnect in the same screen to forget that device's credential. To
@@ -59,7 +62,8 @@ configured app does not need to open Google Cloud.
 ## What Google sees
 
 The app uses an OS authentication session with a fresh state and PKCE S256
-challenge. The callback is the reversed public client ID followed by
+challenge. The session shares sign-ins with your browser, so an account you
+use at Google in Dayfold can stay signed in there. The callback is the reversed public client ID followed by
 `:/oauth2redirect`. Google supplies short-lived access and a refresh token.
 The device talks directly to Google's token endpoint and Gmail API. The
 refresh token goes into the device's Keychain. There is no embedded client

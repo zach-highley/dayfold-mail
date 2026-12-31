@@ -1,5 +1,11 @@
 import SwiftUI
 
+private struct NewAccount: Hashable {
+    let choice: AccountChoice
+    var sending = false
+    var immediate = false
+}
+
 struct AccountManager: View {
     @ObservedObject var device: DeviceAccounts
     let useServer: (String) -> Void
@@ -7,10 +13,12 @@ struct AccountManager: View {
     @State private var removing: MailAccount?
     @State private var error = ""
     @State private var busy = false
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path:$path) {
             List {
+                if let added = device.added { next(added) }
                 if let issue = device.error {
                     Section { Label(issue,systemImage:"exclamationmark.triangle") }
                 }
@@ -40,9 +48,7 @@ struct AccountManager: View {
                 }
                 Section {
                     ForEach(AccountChoice.offered,id:\.self) { choice in
-                        NavigationLink {
-                            AccountForm(choice:choice,existing:nil) { dismiss() }
-                        } label: {
+                        NavigationLink(value:NewAccount(choice:choice)) {
                             HStack(spacing:12) { choice.mark; Text(choice.name) }.padding(.vertical,3)
                         }
                     }
@@ -60,7 +66,16 @@ struct AccountManager: View {
                 }
             }
             .navigationTitle("Mail accounts")
-            .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } } }
+            .navigationDestination(for:NewAccount.self) { item in
+                AccountForm(choice:item.choice,existing:nil,sending:item.sending,immediate:item.immediate) {
+                    path = NavigationPath()
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement:.confirmationAction) {
+                    Button("Done") { dismiss() }.accessibilityIdentifier("accounts.done")
+                }
+            }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -68,6 +83,34 @@ struct AccountManager: View {
         #if os(macOS)
         .frame(minWidth:500,minHeight:560)
         #endif
+    }
+
+    private func next(_ account: MailAccount) -> some View {
+        Section {
+            Label {
+                VStack(alignment:.leading,spacing:4) {
+                    Text(account.address).privacySensitive()
+                    Text("Connected").font(.caption).foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName:"checkmark.circle.fill").foregroundStyle(.green)
+            }
+            .accessibilityElement(children:.combine).accessibilityIdentifier("accounts.added")
+            if account.provider == .google && GoogleAuthorization.available && device.accounts.count < 12 {
+                Button {
+                    path.append(NewAccount(choice:.google,sending:account.sending,immediate:true))
+                } label: {
+                    Text("Add another Google account").fontWeight(.semibold)
+                        .frame(maxWidth:.infinity,minHeight:26)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .accessibilityIdentifier("accounts.another")
+            }
+        } footer: {
+            Text(account.provider == .google
+                 ? "Google asks for permission once for each mailbox. All your accounts share one Inbox. The next one will be \(account.sending ? "read and send" : "read only"), like this one."
+                 : "Add another account below, or choose Done to open your Inbox.")
+        }
     }
 
     private func details(_ account: MailAccount) -> some View {

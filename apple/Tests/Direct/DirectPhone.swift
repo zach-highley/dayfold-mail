@@ -125,10 +125,35 @@ final class DirectPhone: XCTestCase {
             guard accept.label == "Connect" && accept.isEnabled else { throw Problem.unexpected(stage) }
             capture(app, "08-servers")
             accept.tap()
+            // The accounts screen stays open so another mailbox can follow.
+            stage = "added"
+            let added = app.descendants(matching: .any)["accounts.added"].firstMatch
+            try require(added, 45)
+            guard added.label.contains("test@example.org"),
+                  !app.buttons["accounts.another"].firstMatch.exists else { throw Problem.unexpected(stage) }
+            themed(app, "10-added")
+            app.buttons["accounts.done"].firstMatch.tap()
             try read(false)
             app.terminate()
             guard app.wait(for: .notRunning, timeout: 12) else { throw Problem.unexpected("terminate") }
             app.launch()
+            // One interrupted check warns. Returning to the app rechecks at
+            // once instead of leaving the warning up for the retry delay.
+            stage = "interrupted"
+            let warning = label("Mail couldn’t refresh")
+            try require(warning, 45)
+            capture(app, "11-interrupted")
+            // Open another app. Home doesn't leave the app on the Duo simulator.
+            let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+            settings.activate()
+            guard app.wait(for: .runningBackground, timeout: 12) || app.state == .runningBackgroundSuspended
+                else { throw Problem.unexpected(stage) }
+            app.activate()
+            settings.terminate()
+            stage = "recovered"
+            let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: warning)
+            guard XCTWaiter.wait(for: [cleared], timeout: 25) == .completed else { throw Problem.unexpected(stage) }
+            capture(app, "12-recovered")
             try read(true)
             app.terminate()
             print("TEST Direct restored reader " + DirectFixture.nonce)

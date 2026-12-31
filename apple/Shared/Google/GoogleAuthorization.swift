@@ -61,7 +61,10 @@ final class GoogleAuthorization {
                 presentation = context
                 session = auth
                 auth.presentationContextProvider = presentation
-                auth.prefersEphemeralWebBrowserSession = true
+                // Use the browser's own Google sign-ins, so adding several
+                // accounts doesn't ask for each password again. The request
+                // still makes Google show its account chooser every time.
+                auth.prefersEphemeralWebBrowserSession = false
                 if Task.isCancelled { cancel() }
                 else if !auth.start() { finish(id, callback: nil, cancelled: false) }
             }

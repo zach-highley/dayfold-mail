@@ -20,6 +20,10 @@ struct RefreshHealth: Codable, Sendable {
     private var failures = [String:Failure]()
     var reconnect: Set<String> { Set(failures.compactMap { $0.value.after == nil ? $0.key : nil }) }
 
+    /// A check that failed without a refusal, such as one cut off when the
+    /// app left the screen. Opening the app again retries it immediately.
+    var interrupted: Bool { failures.values.contains { $0.after != nil } }
+
     func allows(_ id:String, time:Int, manual:Bool) -> Bool {
         guard let failure = failures[id] else { return true }
         guard let retry = failure.after else { return false }

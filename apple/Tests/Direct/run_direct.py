@@ -132,8 +132,8 @@ def native(work, out, apple, nonce, target, appearance):
     check(summary['passedTests'] == summary['totalTestCount'] == 1 and
           summary['skippedTests'] == summary['failedTests'] == 0, 'single test result')
     check('TEST Direct restored reader ' + nonce in (out/'Direct.log').read_text(), 'restored message')
-    needed = {name + '-' + appearance for name in ['01-chooser', '02-form', '03-refusal', '04-inbox', '05-reader']}
-    check(needed.union({'06-restored', '07-reread', '08-servers','09-pairing'}) <= shots, 'native screenshots')
+    needed = {name + '-' + appearance for name in ['01-chooser', '02-form', '03-refusal', '04-inbox', '05-reader', '10-added']}
+    check(needed.union({'06-restored', '07-reread', '08-servers','09-pairing','11-interrupted','12-recovered'}) <= shots, 'native screenshots')
 
 
 def main():

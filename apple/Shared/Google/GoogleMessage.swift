@@ -140,7 +140,10 @@ struct GoogleMessage: Decodable, Sendable {
     }
 
     func inInbox(expected: String) throws -> Bool {
-        guard expected == id, let labels = labelIds else { throw GoogleMailError.unavailable }
+        guard expected == id else { throw GoogleMailError.unavailable }
+        // Gmail omits the field once a message has no labels left, such as
+        // one archived during this check. It is simply no longer in Inbox.
+        let labels = labelIds ?? []
         return labels.contains("INBOX") && !labels.contains(where: { ["TRASH", "SPAM", "DRAFT"].contains($0) })
     }
 

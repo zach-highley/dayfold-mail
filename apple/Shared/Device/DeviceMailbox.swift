@@ -107,14 +107,23 @@ actor DeviceMailbox {
         try data.write(to:cache,options:options)
     }
 
-    func refresh(force:Bool) async throws -> State {
+    func refresh(force:Bool, resumed:Bool = false) async throws -> State {
         guard restored && !changing, !accounts.isEmpty else { throw AccountProblem.busy }
         // A second window or a manual Get Mail joins this read. It must not
         // acknowledge a stale result while the network operation is pending.
-        if let refreshJob { return try await refreshJob.task.value }
-        if !force, let lastRefresh, (0..<120).contains(Date().timeIntervalSince(lastRefresh)) { return state }
+        if let job = refreshJob {
+            do {
+                let result = try await job.task.value
+                guard resumed && health.interrupted else { return result }
+            } catch { guard resumed && !Task.isCancelled else { throw error } }
+            // This read began before the app left the screen and was cut off.
+            if refreshJob?.ticket == job.ticket { refreshJob = nil }
+            if let refreshJob { return try await refreshJob.task.value }
+            guard !changing, !accounts.isEmpty else { throw AccountProblem.busy }
+        } else if !force, !(resumed && health.interrupted), let lastRefresh,
+                  (0..<120).contains(Date().timeIntervalSince(lastRefresh)) { return state }
         let ticket = UUID()
-        let task = Task { try await self.collect(ticket,manual:force) }
+        let task = Task { try await self.collect(ticket,manual:force || resumed) }
         refreshJob = (ticket,task)
         defer { if refreshJob?.ticket == ticket { refreshJob = nil } }
         return try await task.value
