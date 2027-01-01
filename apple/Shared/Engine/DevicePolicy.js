@@ -40,8 +40,8 @@ function brief(inbox, time) {
   let unread = 0, recent = 0, asks = 0;
   for (const row of inbox.items) {
     const choice = saved.get(row.id) || {rev:0, done:false, later:0, star:false};
-    if (!policy.keepInInbox({...row, ...choice}, inbox.delivery, time)) continue;
     const state = marks.get(row.id);
+    if (!policy.keepInInbox({...row, ...choice, markState:state}, inbox.delivery, time)) continue;
     if (state === 'unread' || (state !== 'read' && row.unread)) unread++;
     if (row.time > time - 86400 && row.time <= time + 60) recent++;
     if (row.needsReply) asks++;

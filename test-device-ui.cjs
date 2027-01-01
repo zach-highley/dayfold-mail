@@ -48,7 +48,7 @@ async function fixture(browser,width,initial=200){
     },
     async send(){errors.push('Unexpected send');return false}
   });
-  const inbox=()=>({accounts,items:project([row],accounts,[]),choices:choices.list(ids),at,indexTime:at,
+  const inbox=()=>({accounts,...state.health,items:project([row],accounts,[]),choices:choices.list(ids),at,indexTime:at,
     version:[choices.version(),display.version()].join('-'),generation:1,canPair:true,
     ...(state.scope?{senders:[owner.id],richSenders:[owner.id]}:{}),
     capabilities:transport.capabilities,display:display.read(),marks:display.marks(ids),
@@ -157,6 +157,25 @@ async function refresh(browser,width){
   assert.equal(await p.locator('#dialog input[type=password],#serverSettings').count(),0);
   assert.equal(await p.locator('a[href="/connect"]').count(),0);
   await p.click('#dialog [data-manage]');await p.waitForSelector('#dialog',{state:'hidden'});
+  // A Settings retry completes without another browser Get Mail event.
+  state.health={failedAccounts:[],partialAccounts:[],reconnectAccounts:[],version:'native-retry'};
+  await p.evaluate(()=>load(true));await idle();
+  assert.equal(await p.isVisible('#warning'),false);
+  state.health={failedAccounts:[owner.id],partialAccounts:[owner.id],reconnectAccounts:[other.id]};
+  await changed();await idle();
+  assert.match(await p.textContent('#warning'),/Some messages couldn’t load/);
+  await settings('connections');
+  await p.waitForSelector('#dialog [data-manage]');
+  assert.match(await p.textContent('#dialog'),/Google · Some mail couldn’t load/);
+  await p.click('#dismiss');
+  state.health={failedAccounts:[other.id],reconnectAccounts:[other.id]};
+  await changed();await idle();
+  assert.match(await p.textContent('#warning'),/One account needs a new sign-in/);
+  await settings('connections');
+  await p.waitForSelector('#dialog [data-manage]');
+  assert.match(await p.textContent('#dialog'),/iCloud · Sign in again/);
+  await p.click('#dismiss');
+  state.health={};
   await changed();await idle();
   assert.equal(await p.isVisible('#warning'),false);
   await settings('inboxSettings');await p.waitForSelector('#autoFlags');

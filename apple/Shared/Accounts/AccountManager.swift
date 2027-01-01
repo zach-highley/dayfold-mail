@@ -11,9 +11,12 @@ struct AccountManager: View {
     let useServer: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var removing: MailAccount?
-    @State private var error = ""
+    @State private var retryWarning: String?
+    @State private var disconnectWarning: String?
     @State private var busy = false
     @State private var path = NavigationPath()
+
+    private var room: Bool { MailAccount.canAdd(device.accounts.count) }
 
     var body: some View {
         NavigationStack(path:$path) {
@@ -34,8 +37,10 @@ struct AccountManager: View {
                                         Text(account.address).privacySensitive()
                                         if device.reconnect.contains(account.id) {
                                             Text("Sign in again").font(.caption).foregroundStyle(.orange)
+                                        } else if device.partial.contains(account.id) {
+                                            Text("Some mail couldn’t load").font(.caption).foregroundStyle(.orange)
                                         } else if device.failed.contains(account.id) {
-                                            Text("Check connection").font(.caption).foregroundStyle(.orange)
+                                            Text("Couldn’t refresh").font(.caption).foregroundStyle(.orange)
                                         } else {
                                             Text(account.sending ? "Read and send" : "Read only")
                                                 .font(.caption).foregroundStyle(.secondary)
@@ -46,14 +51,21 @@ struct AccountManager: View {
                         }
                     } header: { Text("On this device") }
                 }
-                Section {
-                    ForEach(AccountChoice.offered,id:\.self) { choice in
-                        NavigationLink(value:NewAccount(choice:choice)) {
-                            HStack(spacing:12) { choice.mark; Text(choice.name) }.padding(.vertical,3)
+                if room {
+                    Section {
+                        ForEach(AccountChoice.offered,id:\.self) { choice in
+                            NavigationLink(value:NewAccount(choice:choice)) {
+                                HStack(spacing:12) { choice.mark; Text(choice.name) }.padding(.vertical,3)
+                            }
                         }
+                    } header: { Text("Add Account") } footer: {
+                        Text("Flags, filters and drafts are stored on this device. Your email provider still handles delivery.")
                     }
-                } header: { Text("Add Account") } footer: {
-                    Text("Flags, filters and drafts are stored on this device. Your email provider still handles delivery.")
+                } else {
+                    Section {
+                        Text(AccountProblem.limited.localizedDescription)
+                        Text("To add another address, disconnect an account on this device first.")
+                    }.foregroundStyle(.secondary)
                 }
                 Section {
                     NavigationLink {
@@ -90,13 +102,14 @@ struct AccountManager: View {
             Label {
                 VStack(alignment:.leading,spacing:4) {
                     Text(account.address).privacySensitive()
-                    Text("Connected").font(.caption).foregroundStyle(.secondary)
+                    Text(device.partial.contains(account.id) ? "Connected · Some mail couldn’t load" : "Connected")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             } icon: {
                 Image(systemName:"checkmark.circle.fill").foregroundStyle(.green)
             }
             .accessibilityElement(children:.combine).accessibilityIdentifier("accounts.added")
-            if account.provider == .google && GoogleAuthorization.available && device.accounts.count < 12 {
+            if account.provider == .google && GoogleAuthorization.available && room {
                 Button {
                     path.append(NewAccount(choice:.google,sending:account.sending,immediate:true))
                 } label: {
@@ -107,9 +120,13 @@ struct AccountManager: View {
                 .accessibilityIdentifier("accounts.another")
             }
         } footer: {
-            Text(account.provider == .google
-                 ? "Google asks for permission once for each mailbox. All your accounts share one Inbox. The next one will be \(account.sending ? "read and send" : "read only"), like this one."
-                 : "Add another account below, or choose Done to open your Inbox.")
+            if !room {
+                Text("Choose Done to open your Inbox.")
+            } else if account.provider == .google {
+                Text("Google asks for permission once per mailbox. The next one will be \(account.sending ? "read and send" : "read only"), like this one.")
+            } else {
+                Text("Add another account below, or choose Done to open your Inbox.")
+            }
         }
     }
 
@@ -122,10 +139,43 @@ struct AccountManager: View {
                     LabeledContent("Incoming mail",value:account.imap)
                     if account.sending { LabeledContent("Outgoing mail",value:account.smtp) }
                 }
+                if let checked = device.checked[account.id] {
+                    let when = Date(timeIntervalSince1970:TimeInterval(checked))
+                    LabeledContent("Mail as of") { Text(when,format:.dateTime.month(.abbreviated).day().hour().minute()) }
+                }
             } footer: {
-                Text(device.reconnect.contains(account.id)
-                     ? "This sign-in was refused. Reconnect to check mail again. Your drafts are still here."
-                     : "Dayfold checks up to \(account.limit) recent Inbox messages while you use the app.")
+                if device.reconnect.contains(account.id) {
+                    Text("This sign-in was refused. Reconnect to check mail again. Your drafts are still here.")
+                } else if device.failed.contains(account.id) {
+                    Text(device.partial.contains(account.id)
+                         ? "Some previews couldn’t load. You can read the others. Sending and cleanup will wait for a complete check."
+                         : "Dayfold will try again. Your drafts are safe. You can retry without signing in again.")
+                } else {
+                    Text("Dayfold checks up to \(account.limit) recent Inbox messages while you use the app.")
+                }
+            }
+            if device.failed.contains(account.id) && !device.reconnect.contains(account.id) {
+                Section {
+                    Button(busy ? "Checking mail…" : "Retry Get Mail") {
+                        guard !busy else { return }
+                        busy = true
+                        retryWarning = nil
+                        disconnectWarning = nil
+                        Task { @MainActor in
+                            defer { busy = false }
+                            _ = try? await device.refresh(force:true)
+                            device.notifyRetry()
+                            if device.failed.contains(account.id) && !device.reconnect.contains(account.id) {
+                                retryWarning = account.id
+                            }
+                        }
+                    }.disabled(busy).accessibilityIdentifier("account.retry")
+                    if retryWarning == account.id {
+                        Text("Still waiting for mail. Check your connection and try again later.").foregroundStyle(.red)
+                    }
+                } footer: {
+                    Text("Checks all connected accounts on this device.")
+                }
             }
             Section {
                 NavigationLink("Reconnect or change access") {
@@ -133,13 +183,19 @@ struct AccountManager: View {
                 }
                 Button("Disconnect from this device",role:.destructive) { removing = account }
                     .disabled(busy)
-                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                if disconnectWarning == account.id {
+                    Text("Couldn’t disconnect. Unlock the device and wait for mail actions to finish.").foregroundStyle(.red)
+                }
             } footer: {
                 Text("Disconnecting forgets this sign-in and removes local previews. Saved drafts and choices stay on this device for when you reconnect. No provider mail is removed.")
             }
         }
         .formStyle(.grouped)
         .navigationTitle(account.provider.name)
+        .onChange(of:device.failed) { _, failed in
+            if !failed.contains(account.id) { retryWarning = nil }
+        }
+        .onDisappear { retryWarning = nil; disconnectWarning = nil }
         .confirmationDialog("Disconnect this account?",isPresented:Binding(
             get:{removing != nil},set:{ if !$0 { removing = nil } }),titleVisibility:.visible,presenting:removing) { item in
             Button("Disconnect",role:.destructive) {
@@ -147,7 +203,7 @@ struct AccountManager: View {
                 Task { @MainActor in
                     defer { busy = false }
                     do { try await device.disconnect(item); dismiss() }
-                    catch { self.error = "Couldn’t disconnect. Unlock the device and wait for mail actions to finish." }
+                    catch { disconnectWarning = item.id }
                 }
             }
             Button("Cancel",role:.cancel) {}

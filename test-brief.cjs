@@ -178,6 +178,14 @@ function checkPreferences() {
   assert.equal(undone.inbox, 7);
   assert.equal(undone.filteredOnly, 0);
   assert.deepEqual(undone.categories, updated.categories);
+  // Restoring protection changes the view only. A later explicit archive wins.
+  fixture('choices.sqlite', "CREATE TABLE choice_cleanup(id TEXT PRIMARY KEY,rev INTEGER); INSERT INTO choice_cleanup VALUES ('archive',1)");
+  const protectedBrief = run(0);
+  assert.equal(protectedBrief.archived,0);
+  assert.equal(protectedBrief.inbox,8);
+  assert.equal(protectedBrief.pinned,1);
+  fixture('choices.sqlite', "UPDATE choices SET rev=2 WHERE id='archive'");
+  assert.equal(run(0).archived,1);
   fs.writeFileSync(path.join(root, 'delivery.sqlite'), marker);
   assert.deepEqual(run(1), {status: 'unavailable'});
 }

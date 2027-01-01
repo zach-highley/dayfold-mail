@@ -145,7 +145,9 @@ struct GoogleOAuth: Sendable {
               token.scope.split(separator: " ").map(String.init).sorted() == scopes.sorted()
             else { throw GoogleMailError.reconnect }
         let expires = ContinuousClock().now.advanced(by: .seconds(token.expires_in - 60))
-        let identity = try await profile(token.access_token)
+        let identity: GoogleProfile
+        do { identity = try await profile(token.access_token) }
+        catch GoogleMailError.expiredAccess { throw GoogleMailError.reconnect }
         return GoogleAccess(bearer: token.access_token, expires: expires, profile: identity)
     }
 }

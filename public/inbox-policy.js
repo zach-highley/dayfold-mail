@@ -59,8 +59,17 @@ const inboxPolicy = (() => {
     return selected(row.category, prefs, row.subfilter);
   }
 
+  // Only the exact revision written by cleanup may yield to new evidence.
+  // Project this on read. A stale preview must never write over user choices.
+  function archived(row) {
+    if (row?.autoArchive !== true) return row?.done === true || row?.done === 1;
+    return off(row.star) && row.flagged === false && row.important === false &&
+      row.priority === false && !row.protected && !row.needsReply && !row.reason &&
+      row.unread === false && row.providerUnread !== true && row.markState !== 'unread';
+  }
+
   function keepInInbox(row, prefs, now) {
-    if (row?.done === true || row?.done === 1) return false;
+    if (archived(row)) return false;
     if (off(row?.star) && row.flagged === false && Number.isSafeInteger(now) && now >= 0 &&
         Number.isSafeInteger(row.later) && row.later > now) return false;
     return !filterOnly(row, prefs);
@@ -84,6 +93,6 @@ const inboxPolicy = (() => {
     return row.providerUnread!==true&&eligible(row,now);
   }
 
-  return Object.freeze({eligible, cleanup, filterOnly, keepInInbox, setting, selected, valid, parents, subfilters});
+  return Object.freeze({archived, eligible, cleanup, filterOnly, keepInInbox, setting, selected, valid, parents, subfilters});
 })();
 if (typeof module === 'object' && module?.exports) module.exports = inboxPolicy;

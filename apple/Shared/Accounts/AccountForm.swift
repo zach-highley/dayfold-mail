@@ -6,6 +6,7 @@ struct AccountForm: View {
     /// Opens the provider's sign-in at once, for a second or later account.
     let immediate: Bool
     let finished: () -> Void
+    @Environment(\.dismiss) private var dismiss
     @State private var started = false
     @State private var address = ""
     @State private var login = ""
@@ -46,18 +47,16 @@ struct AccountForm: View {
     private var domain: String { String(email.split(separator:"@").last ?? "") }
     private var selected: AccountChoice {
         guard choice == .email && existing == nil else { return choice }
-        if MailAccount.googleDomains.contains(domain) { return .google }
-        if MailAccount.appleDomains.contains(domain) { return .iCloud }
-        if ["fastmail.com","fastmail.fm"].contains(domain) { return .fastmail }
-        return .email
+        return AccountChoice.forAddress(email)
     }
+    private var needsAppleAddress: Bool { selected == .iCloud && !MailAccount.iCloudAddress(email) }
     private var microsoft: Bool {
         selected == .email && ["outlook.com","hotmail.com","live.com","msn.com"].contains(domain)
     }
     private var valid: Bool {
         if selected == .google { return GoogleAuthorization.available }
         guard MIMEText.validAddress(email), !microsoft, !password.isEmpty else { return false }
-        if selected == .iCloud { return MailAccount.appleDomains.contains(domain) }
+        if selected == .iCloud { return !needsAppleAddress }
         return selected != .email || (StandardMailbox.host(imap) && (!sending || StandardMailbox.host(smtp)))
     }
 
@@ -79,6 +78,20 @@ struct AccountForm: View {
                 Section { Text("Outlook requires Microsoft sign-in. That option isn’t available in this build.") }
             } else if selected == .google {
                 googleDetails
+            } else if needsAppleAddress {
+                Section {
+                    Text("Enter your @icloud.com, @me.com or @mac.com mailbox. Your Apple Account sign-in address may be different.")
+                        .accessibilityIdentifier("account.icloudAddress")
+                    if MIMEText.validAddress(email) {
+                        if MailAccount.googleDomains.contains(domain) {
+                            Text(GoogleAuthorization.available
+                                 ? "For Gmail, choose Google in the provider list."
+                                 : "For Gmail, connect to a Dayfold server in this build.")
+                        }
+                        Button("Choose another provider") { dismiss() }
+                            .accessibilityIdentifier("account.providers")
+                    }
+                }
             } else if selected == .iCloud {
                 appleDetails
             } else if selected == .fastmail {
@@ -103,7 +116,7 @@ struct AccountForm: View {
             } else {
                 Section { Text("Use a mailbox with IMAP access and an app password. Enter your address first.") }
             }
-            if !microsoft && (selected != .google || GoogleAuthorization.available) {
+            if !microsoft && !needsAppleAddress && (selected != .google || GoogleAuthorization.available) {
                 sendSection
                 confirmSection
             }
@@ -243,6 +256,10 @@ struct AccountForm: View {
 
     private func connect() {
         guard operation == nil && valid else { return }
+        guard existing != nil || MailAccount.canAdd(DeviceAccounts.shared.accounts.count) else {
+            error = AccountProblem.limited.localizedDescription
+            return
+        }
         error = ""
         focused = nil
         operation = Task { @MainActor in
@@ -255,6 +272,8 @@ struct AccountForm: View {
                 finished()
             } catch is CancellationError {
                 password = ""
+            } catch let problem as GoogleMailError {
+                self.error = AccountProblem.signIn(problem,provider:.google).localizedDescription
             } catch let problem as AccountProblem {
                 self.error = problem.localizedDescription
             } catch {

@@ -6,8 +6,10 @@ const reading=(()=>{
  const title=r=>r.unread?'Mark as Read':'Mark as Unread';
  function merge(row,mark){
   const providerUnread=row.providerUnread??row.unread;
-  return {...row,providerUnread,markRev:mark?.rev||0,markState:mark?.state||'provider',
+  const merged={...row,providerUnread,markRev:mark?.rev||0,markState:mark?.state||'provider',
    unread:mark?.state==='unread'?true:mark?.state==='read'?false:providerUnread};
+  if(merged.autoArchive)merged.done=inboxPolicy.archived(merged);
+  return merged;
  }
  function intent(id){
   clearTimeout(timer);
@@ -24,7 +26,7 @@ const reading=(()=>{
    const target=all.find(item=>item.id===id);
    if(!target||target.markRev!==rev)return;
    Object.assign(target,merge(target,result));
-   if(onlyUnread||$('search').value.trim())render();
+   if(target.autoArchive||onlyUnread||$('search').value.trim())render();
    else{
     const currentButton=document.activeElement?.dataset?.view;
     navigation();drawList();

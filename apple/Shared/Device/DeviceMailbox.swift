@@ -6,7 +6,8 @@ actor DeviceMailbox {
     struct State: Sendable {
         let accounts: [MailAccount]
         let failed: Set<String>
-        let reconnect: Set<String>
+        let reconnect, partial: Set<String>
+        let checked: [String:Int]
         let ready: Bool
         let generation: Int
     }
@@ -21,7 +22,8 @@ actor DeviceMailbox {
     private var health = RefreshHealth()
     private var awaitingCheck = Set<String>()
     private var ready = false, changing = false, restored = false
-    private var refreshJob: (ticket: UUID, task: Task<State,Error>)?
+    private var refreshJob: (ticket: UUID, deferred: Set<String>, task: Task<State,Error>)?
+    private var latestTicket, resumeTicket: UUID?
     private var references: [String:InboxSnapshot.Reference] = [:]
     private var generation = 1
     private var lastRefresh: Date?
@@ -48,7 +50,8 @@ actor DeviceMailbox {
     }
 
     var state: State {
-        State(accounts:accounts,failed:failed,reconnect:health.reconnect,ready:ready,generation:generation)
+        State(accounts:accounts,failed:failed,reconnect:health.reconnect,partial:health.partial,
+              checked:recent.mapValues(\.checked),ready:ready,generation:generation)
     }
     private var cache: URL { directory.appendingPathComponent("inbox.json") }
     private var healthFile: URL { directory.appendingPathComponent("refresh.json") }
@@ -59,13 +62,13 @@ actor DeviceMailbox {
         changing = true
         defer { changing = false }
         let entries = try vault.read()
-        guard entries.count <= 12 else { throw AccountProblem.limited }
+        guard entries.count <= MailAccount.maximum else { throw AccountProblem.limited }
         accounts = entries.map(\.account)
         awaitingCheck = Set(accounts.map(\.id))
         if FileManager.default.fileExists(atPath:healthFile.path) {
             health = try JSONDecoder().decode(RefreshHealth.self,from:Data(contentsOf:healthFile))
             health.retain(awaitingCheck)
-            failed.formUnion(health.reconnect)
+            failed.formUnion(health.failed)
         }
         for entry in entries { clients[entry.account.id] = try? entry.adapter() }
         let saved = try? JSONDecoder().decode([String:MailSummary].self,from:Data(contentsOf:cache))
@@ -109,32 +112,46 @@ actor DeviceMailbox {
 
     func refresh(force:Bool, resumed:Bool = false) async throws -> State {
         guard restored && !changing, !accounts.isEmpty else { throw AccountProblem.busy }
-        // A second window or a manual Get Mail joins this read. It must not
-        // acknowledge a stale result while the network operation is pending.
+        var target = Set(accounts.map(\.id))
         if let job = refreshJob {
-            do {
-                let result = try await job.task.value
-                guard resumed && health.interrupted else { return result }
-            } catch { guard resumed && !Task.isCancelled else { throw error } }
-            // This read began before the app left the screen and was cut off.
-            if refreshJob?.ticket == job.ticket { refreshJob = nil }
-            if let refreshJob { return try await refreshJob.task.value }
-            guard !changing, !accounts.isEmpty else { throw AccountProblem.busy }
+            // Record resume intent before another waiter can start a narrower retry.
+            if resumed { resumeTicket = job.ticket }
+            let stamp = generation
+            let result: State
+            do { result = try await job.task.value }
+            catch {
+                guard resumed && !Task.isCancelled && stamp == generation else { throw error }
+                result = state
+            }
+            try Task.checkCancellation()
+            guard stamp == generation, !changing else { throw CancellationError() }
+            // A scheduled read may have skipped a temporary failure. Check only
+            // those skipped accounts when Get Mail arrives during that read.
+            if latestTicket != job.ticket {
+                if let newer = refreshJob { return try await newer.task.value }
+                return state
+            }
+            guard force || resumed else { return result }
+            target = resumeTicket == job.ticket ? health.retryable : job.deferred
+            guard !target.isEmpty else { return result }
         } else if !force, !(resumed && health.interrupted), let lastRefresh,
                   (0..<120).contains(Date().timeIntervalSince(lastRefresh)) { return state }
-        let ticket = UUID()
-        let task = Task { try await self.collect(ticket,manual:force || resumed) }
-        refreshJob = (ticket,task)
+        let ticket = UUID(), time = now
+        let ids = target.filter { health.allows($0,time:time,manual:force || resumed) }
+        let deferred = target.subtracting(ids).intersection(health.retryable)
+        let task = Task { try await self.collect(ticket,ids:ids) }
+        latestTicket = ticket
+        refreshJob = (ticket,deferred,task)
         defer { if refreshJob?.ticket == ticket { refreshJob = nil } }
         return try await task.value
     }
 
-    private func collect(_ ticket:UUID, manual:Bool) async throws -> State {
+    private func collect(_ ticket:UUID, ids:Set<String>) async throws -> State {
         try Task.checkCancellation()
-        let queue = accounts.filter { health.allows($0.id,time:now,manual:manual) }.compactMap { account in
+        let queue = accounts.filter { ids.contains($0.id) }.compactMap { account in
             clients[account.id].map { (account.id,account.limit,$0) }
         }
-        var results = [String:RefreshHealth.Result]()
+        var results = [String:(RefreshHealth.Result,Int)]()
         await withTaskGroup(of:(String,RefreshHealth.Result).self) { group in
             var next = 0
             func schedule() {
@@ -142,26 +159,30 @@ actor DeviceMailbox {
                 let (id,limit,client) = queue[next]
                 next += 1
                 group.addTask {
-                    do { return (id,.success(try await client.latest(limit:limit))) }
+                    do { return (id,.checked(try await client.latest(limit:limit))) }
                     catch { return (id,.classify(error)) }
                 }
             }
             for _ in 0..<3 { schedule() }
             while let (id,outcome) = await group.next() {
                 if refreshJob?.ticket != ticket || Task.isCancelled { group.cancelAll(); return }
-                results[id] = outcome
+                results[id] = (outcome,now)
                 schedule()
             }
         }
         guard refreshJob?.ticket == ticket && !changing && !Task.isCancelled else { throw CancellationError() }
-        failed = Set(accounts.map(\.id))
+        failed.formUnion(ids)
         recent = recent.filter { (0..<86400).contains(now - $0.value.checked) }
-        for (id,outcome) in results {
-            health.record(outcome,id:id,time:now)
-            if case let .success(rows) = outcome {
-                recent[id] = MailSummary(checked:now,rows:rows)
+        for (id,(outcome,checked)) in results {
+            health.record(outcome,id:id,time:checked)
+            switch outcome {
+            case let .success(rows):
+                recent[id] = MailSummary(checked:checked,rows:rows)
                 failed.remove(id)
                 awaitingCheck.remove(id)
+            case let .partial(rows):
+                recent[id] = MailSummary(checked:checked,rows:rows)
+            case .later, .reconnect: break
             }
         }
         try await publish()
@@ -179,30 +200,35 @@ actor DeviceMailbox {
         changing = true
         defer { changing = false }
         let account = login.account
-        guard replacing != nil || accounts.count < 12 else { throw AccountProblem.limited }
+        guard replacing != nil || MailAccount.canAdd(accounts.count) else { throw AccountProblem.limited }
         try vault.validate(account,replacing:replacing)
-        let adapter = try login.adapter()
-        let rows: [MailPreview]
-        do { rows = try await adapter.latest(limit:account.limit) }
-        catch { try Task.checkCancellation(); throw AccountProblem.read }
+        let adapter: DeviceProvider, read: InboxRead
+        do {
+            adapter = try login.adapter()
+            read = try await adapter.latest(limit:account.limit)
+        } catch {
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            throw AccountProblem.signIn(error,provider:account.provider)
+        }
         try Task.checkCancellation()
         if account.sending, case let .standard(mail) = adapter {
             do { try await mail.verifySending() }
             catch { try Task.checkCancellation(); throw AccountProblem.send }
         }
         try Task.checkCancellation()
-        return try await change(account, login:login, client:adapter, rows:rows, replacing:replacing)
+        return try await change(account, login:login, client:adapter, read:read, replacing:replacing)
     }
 
     func disconnect(_ account: MailAccount) async throws -> State {
         guard restored && !changing && accounts.contains(account) else { throw AccountProblem.busy }
         changing = true
         defer { changing = false }
-        return try await change(account,login:nil,client:nil,rows:nil,replacing:account.id)
+        return try await change(account,login:nil,client:nil,read:nil,replacing:account.id)
     }
 
     private func change(_ account: MailAccount, login:MailLogin?, client:DeviceProvider?,
-                        rows:[MailPreview]?, replacing:String?) async throws -> State {
+                        read:InboxRead?, replacing:String?) async throws -> State {
         let engine = try engine()
         guard await engine.beginChange() else { throw AccountProblem.busy }
         refreshJob?.task.cancel()
@@ -227,9 +253,13 @@ actor DeviceMailbox {
         if login != nil { accounts.append(account) }
         accounts.sort { $0.address < $1.address }
         clients[id] = client
-        recent[id] = rows.map { MailSummary(checked:now,rows:$0) }
+        recent[id] = read.map { MailSummary(checked:now,rows:$0.rows) }
         failed.remove(id)
         health.clear(id)
+        if let read, read.incomplete {
+            failed.insert(id)
+            health.record(.partial(read.rows),id:id,time:now)
+        }
         awaitingCheck.remove(id)
         await engine.endChange()
         try await publish()
@@ -241,10 +271,13 @@ actor DeviceMailbox {
         let localDraft = ["save","drafts","draftFile"].contains(action)
         guard ready, !changing || localDraft else { throw AccountProblem.busy }
         let result = try await engine().request(action:action,body:data,peer:peer)
-        guard action == "inbox", !failed.isEmpty,
+        // A successful check must explicitly clear earlier browser warnings.
+        guard action == "inbox",
               var envelope = try JSONSerialization.jsonObject(with:result) as? [String:Any],
               var payload = envelope["value"] as? [String:Any] else { return result }
         payload["failedAccounts"] = Array(failed)
+        payload["partialAccounts"] = Array(health.partial)
+        payload["reconnectAccounts"] = Array(health.reconnect)
         envelope["value"] = payload
         return try JSONSerialization.data(withJSONObject:envelope)
     }

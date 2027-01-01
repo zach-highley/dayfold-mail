@@ -18,14 +18,14 @@ Choose a provider. Leave **Send mail from this account** off to start read-only.
 
 | Provider | What to use |
 | --- | --- |
-| iCloud Mail | Your iCloud Mail address and an [Apple app-specific password](https://support.apple.com/en-us/102654). Keep the dashes. If necessary, try the full incoming address in Connection options. |
+| iCloud Mail | Your @icloud.com, @me.com or @mac.com mailbox and an [Apple app-specific password](https://support.apple.com/en-us/102654). Keep the dashes. If necessary, try the full incoming address in Connection options. |
 | Fastmail | Your Fastmail username and a [dedicated app password](https://www.fastmail.help/hc/en-us/articles/1500000279921-IMAP-POP-and-SMTP). Your plan must support IMAP. |
 | Other Mail Account | Your provider’s IMAP hostname and app password. Secure incoming mail uses port 993. Optional sending requires the same app password and your full address at the SMTP server over TLS on 465 or STARTTLS on 587. Verify both hostnames before connecting. |
 | Google | Available in builds with a [native Google client](GOOGLE.md). Choose an account in Google’s window. If this option is missing, use a configured Dayfold server. |
 
 Never type a Google or Apple account password into an IMAP field. Providers that require their own OAuth flow, including Outlook.com, cannot be added by entering a password.
 
-The app checks up to 200 recent IMAP Inbox messages or 50 Gmail Inbox messages per account. While active it checks again about every two minutes. **Get Mail** requests a fresh check. A refused login can require **Reconnect or change access**. A communication failure delays the next check. There is no background delivery or push service in this mode.
+The app checks up to 200 recent IMAP Inbox messages or 50 Gmail Inbox messages per account. While active it checks again about every two minutes. **Get Mail** requests a fresh check. If only some previews load, you can read those while Dayfold holds sending and cleanup for that account. Use **Settings → Mail accounts → Manage accounts** and choose the account to check its last update. **Retry Get Mail** checks connected accounts again without asking you to sign in. If the provider refused the sign-in, use **Reconnect or change access**. A communication failure delays the next scheduled check. There is no background delivery or push service in this mode.
 
 Drafts, attached files, read marks, flags and filter choices belong to this installation. Dayfold leaves the provider’s folders unchanged. Automatic cleanup starts off. Only a narrow set of confirmed, read Gmail promotions older than 30 days can qualify. IMAP previews alone never qualify. Keep access to your original mailbox for older messages, other folders and Sent.
 

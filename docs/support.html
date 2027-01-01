@@ -32,8 +32,9 @@
       <p>Your provider hosts your mail. Support can help with setup. We cannot read your messages, reset a provider password or recover a draft from your device.</p>
       <section>
         <h2>Add a mail account</h2>
-        <p>On iPhone, iPad or Mac choose iCloud Mail, Fastmail or Other Mail Account. Use a dedicated mail password. For iCloud, <a href="https://support.apple.com/en-us/102654">create an app-specific password</a> and enter it with the dashes. Keep your regular Apple password private.</p>
-        <p>When the app offers Google, choose an account in Google’s sign-in window. If Google is missing, this build requires a Dayfold server for Gmail. Outlook.com sign-in is unavailable. Do not enter a Google or Microsoft password in the Other Mail form.</p>
+        <p>For iCloud Mail, enter your @icloud.com, @me.com or @mac.com mailbox. The address you use to sign in to Apple may be different. Then <a href="https://support.apple.com/en-us/102654">create an app-specific password</a> and enter it with the dashes. Keep your regular Apple password private.</p>
+        <p>For Gmail, choose Google and select your account in Google’s sign-in window. The current beta has not been verified by Google. If you see a warning or the app is blocked, you can cancel and keep using your usual mail app. If Google is missing, this build requires a Dayfold server for Gmail. Outlook.com sign-in is unavailable. Do not enter a Google or Microsoft password in the Other Mail form.</p>
+        <p>For Fastmail or Other Mail Account, use a dedicated app password. Your provider must support IMAP.</p>
         <p>After you connect a Google account, choose Add another Google account for the next one. Google asks for permission once for each mailbox. Choose Settings → Mail accounts → Manage accounts to add another address later, reconnect or allow sending. If the app asks for a server address on first launch, check for a newer signed build. See the <a href="https://github.com/zach-highley/dayfold-mail/blob/main/apple/README.md">Apple guide</a>.</p>
       </section>
       <section>
@@ -44,12 +45,13 @@
       <section>
         <h2>Find a missing message</h2>
         <p>Check the last sync at the bottom of the list. Choose All Inboxes, clear Unread only and search for the sender. Check Archive and the message’s filter. In Settings → Inbox &amp; filters, choose Keep in Inbox to restore a filter. A flag protects a message until you archive it.</p>
-        <p>Get Mail checks direct accounts while you’re in the app. Dayfold shows up to 50 recent Gmail messages or 200 recent IMAP messages per account. A refused login requires a reconnect. Open Drafts to recover saved work while offline.</p>
+        <p>Get Mail checks direct accounts while you’re in the app. Dayfold shows up to 50 recent Gmail messages or 200 recent IMAP messages per account. If some messages couldn’t load, you can read the rest. Sending and cleanup for that account wait for a complete check. Open Drafts to recover saved work while offline.</p>
+        <p>Open Settings → Mail accounts → Manage accounts. Select the affected address to see when its mail was checked. Choose Retry Get Mail for a network problem. If Dayfold says Sign in again, choose Reconnect or change access and use the same account.</p>
         <p>If you use a server, Refresh checks its latest copy. Open Mail accounts and choose Sync accounts where available. Only messages still in the provider’s Inbox can appear. Look in the provider’s own app for older mail and other folders.</p>
       </section>
       <section>
         <h2>Why was a message flagged?</h2>
-        <p>Dayfold looks for specific risks in recent English previews, such as a failed payment, a canceled flight or a deadline. Check the sender yourself before acting. Open Settings → Inbox &amp; filters to review automatic flags or stop new ones. Existing flags stay until you clear them. Provider flags can be changed in the original mailbox.</p>
+        <p>Dayfold looks for specific risks in recent English previews, such as a failed payment, a canceled flight or a deadline. Check the sender yourself before acting. Open Settings → Inbox &amp; filters to review automatic flags or stop new ones. Existing flags stay until you clear them. Provider flags can be changed in the original mailbox. A new flag brings back a message moved by automatic cleanup. If you archived it yourself, choose Move to Inbox to bring it back.</p>
       </section>
       <section>
         <h2>Read or send a message</h2>

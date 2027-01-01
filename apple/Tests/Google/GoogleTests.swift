@@ -80,6 +80,7 @@ private actor TestGoogle {
             } else {
                 exchanges += 1
                 precondition(form["grant_type"] == "refresh_token" && form["refresh_token"] == "TEST-refresh")
+                if mode == "refusedRenewal" { return reply([:], status:400) }
                 if mode == "expired" { return reply(["error":"invalid_grant"], status: 400) }
                 if mode == "rotation" { answer["refresh_token"] = "TEST-rotated" }
             }
@@ -97,11 +98,16 @@ private actor TestGoogle {
             precondition(req.httpMethod == "POST" && sending)
             let json = try JSONDecoder().decode([String: String].self, from: req.httpBody!)
             precondition(json["raw"] == outgoing(reply: true).googleBase64 && json["threadId"] == "ff01")
+            if mode == "deniedSend" { return reply([:], status:401) }
             if mode == "lost" { throw URLError(.networkConnectionLost) }
             if mode == "unknown" { return reply([:]) }
             return reply(["id":"ab01","threadId":"ff01"])
         }
         precondition(req.httpMethod == "GET")
+        if mode == "expiredTwice" { return reply([:], status:401) }
+        if ["earlyExpiry","refusedRenewal"].contains(mode), dropped.insert("TEST-read").inserted {
+            return reply([:], status:401)
+        }
         if path.hasSuffix("/profile") {
             let changed = mode == "saleChanged" && lookups > 0
             return reply(["emailAddress": mode == "mismatch" ? "other@example.test" : email, "historyId":changed ? "43":"42"])
@@ -127,6 +133,13 @@ private actor TestGoogle {
         }
         let id = url.lastPathComponent
         precondition(["a1","b2"].contains(id))
+        if mode == "salePartial" && id == "b2" { return reply([:],status:503) }
+        if mode == "unreadable" || (mode == "oversizeDetail" && id == "b2") {
+            return .init(status:200,body:Data(repeating:0,count:limit+1))
+        }
+        if mode == "unauthorizedDetail" && id == "b2" { return reply([:],status:401) }
+        if mode == "refusedDetail" && id == "b2" { return reply([:],status:403) }
+        if mode == "badDetail" && id == "b2" { return reply(["id":"deaf","labelIds":["INBOX"]]) }
         if mode == "missing" && id == "b2" { return reply([:], status:404) }
         let labels = mode == "moved" ? ["STARRED"] : ["INBOX","STARRED","IMPORTANT","UNREAD"]
         if value("format") == "raw" {
@@ -215,7 +228,7 @@ enum GoogleTests {
         await fixture.set("")
         let box = try mailbox()
         await rejected(.invalidMessage) { _ = try await box.latest(limit: 201) }
-        let rows = try await box.latest(limit: 2)
+        let rows = try await box.latest(limit: 2).rows
         precondition(rows.map(\.key) == ["a1","b2"] && rows[0].sender == "test@example.test")
         precondition(rows[0].subject == "Café" && rows[0].time == 1700000000 && rows[0].snippet == "TEST & more")
         precondition(rows[0].unread && rows[0].flagged && rows[0].important && rows[0].header == "parent@example.test")
@@ -223,17 +236,58 @@ enum GoogleTests {
         _ = try await box.latest(limit: 2)
         let cached = await fixture.counts()
         precondition(cached[0] == before[0] + 1 && cached[1] == before[1])
+        for raw in [false,true] {
+            let initial = await fixture.counts()
+            await fixture.set("earlyExpiry")
+            if raw {
+                let data = try await box.message(id:"a1")
+                precondition(data == outgoing(reply:false))
+            } else {
+                let check = try await box.latest(limit:2)
+                precondition(!check.incomplete && check.rows.count == 2)
+            }
+            let renewed = await fixture.counts()
+            precondition(renewed[1] == initial[1] + 1 && renewed[2] == initial[2])
+        }
+        for mode in ["refusedRenewal","expiredTwice","mismatch"] {
+            await fixture.set("")
+            let cached = try mailbox()
+            _ = try await cached.latest(limit:2)
+            let initial = await fixture.counts()
+            await fixture.set(mode)
+            await rejected(.reconnect) { _ = try await cached.latest(limit:2) }
+            let stopped = await fixture.counts()
+            precondition(stopped[1] == initial[1] + (mode == "mismatch" ? 0 : 1))
+        }
+        for mode in ["salePartial","oversizeDetail"] {
+            await fixture.set(mode)
+            let broken = try mailbox()
+            let partial = try await broken.latest(limit:2)
+            precondition(partial.incomplete && partial.rows.map(\.key) == ["a1"])
+            precondition(partial.rows[0].promotion != true)
+            await fixture.set("")
+            let complete = try await broken.latest(limit:2)
+            precondition(!complete.incomplete && complete.rows.count == 2)
+        }
+        for (mode,error) in [("badDetail",GoogleMailError.invalidMessage),
+                             ("unauthorizedDetail",.reconnect),("refusedDetail",.forbidden),
+                             ("unreadable",.unavailable)] {
+            await fixture.set(mode)
+            await rejected(error) { _ = try await mailbox().latest(limit:2) }
+        }
+        print("TEST early expiry, rejected renewal, partial mailbox, identity checks and recovery passed")
+        await fixture.set("")
         let data = try await box.message(id: "a1")
         precondition(data == outgoing(reply: false))
         await fixture.set("missing")
-        let removed = try await mailbox().latest(limit: 2)
+        let removed = try await mailbox().latest(limit: 2).rows
         precondition(removed.map(\.key) == ["a1"])
         await fixture.set("archived")
-        let archived = try await mailbox().latest(limit: 2)
+        let archived = try await mailbox().latest(limit: 2).rows
         precondition(archived.map(\.key) == ["a1"])
         for mode in ["dropped","busy"] {
             await fixture.set(mode)
-            let recovered = try await mailbox().latest(limit: 2)
+            let recovered = try await mailbox().latest(limit: 2).rows
             precondition(recovered.map(\.key) == ["a1","b2"])
         }
         await fixture.set("offline")
@@ -264,6 +318,11 @@ enum GoogleTests {
         }
         let totals = await fixture.counts()
         precondition(totals[2] == 3)
+        await fixture.set("deniedSend")
+        await rejected(.reconnect) { _ = try await box.send(outgoing(reply:true),replyTo:"a1") }
+        let denied = await fixture.counts()
+        precondition(denied[2] == totals[2] + 1 && denied[1] == totals[1])
+        await fixture.set("")
 
         let read = TestGoogle(false), readonly = GoogleHTTP { try await read.respond($0, $1) }
         let reader = GoogleOAuth(config: config, sending: false, http: readonly)
@@ -339,7 +398,7 @@ private func promotionChecks(_ config:GoogleConfiguration, _ credential:Data) as
         await fixture.set(mode)
         let http = GoogleHTTP { try await fixture.respond($0,$1) }
         let mailbox = try GoogleMailbox(address:email,credential:credential,sending:false,configuration:config,http:http)
-        let rows = try await mailbox.latest(limit:2)
+        let rows = try await mailbox.latest(limit:2).rows
         let checks = await fixture.threadChecks()
         precondition(rows.count == 2 && checks == (mode == "saleCritical" ? 0 : mode == "saleOffline" ? 2 : 1))
         let promotions = rows.filter { $0.promotion == true }

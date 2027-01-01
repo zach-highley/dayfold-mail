@@ -140,3 +140,35 @@ test('TEST a bounded newest-first batch does not displace safe 30-day cleanup or
   assert.equal(choices.list(ids).find(c=>c.id===old.id).done,0);
   assert.equal(policy.cleanup({...s.items.at(-1),rev:2},undefined,now),false);
 });
+
+test('TEST new protection overrides only the current automatic archive, retaining history and deliberate Archive', async t=>{
+  const {choices,tick,cleanup}=fixture(t);
+  await cleanup();
+  const old=item(99,{time:now-31*day,subject:'Weekend sale',snippet:'One weekend only.',
+    old:true,routine:true,unread:false,sender:'deals@example.test'});
+  const ids=new Set([old.id]);
+  assert.equal(tick(snapshot([old])),1);
+  const saved=choices.list(ids)[0];
+  assert.equal(policy.keepInInbox({...old,...saved},undefined,now),false);
+  for(const key of ['flagged','important','protected','priority','needsReply','unread']) {
+    const protectedRow={...old,...saved,[key]:true};
+    assert.equal(policy.keepInInbox(protectedRow,undefined,now),true,key);
+    assert.equal(policy.archived(protectedRow),false,key);
+  }
+  assert.equal(policy.keepInInbox({...old,...saved,markState:'unread'},undefined,now),true);
+  assert.equal(choices.cleanupHistory(ids).length,1);
+  assert.equal(choices.set({id:old.id,rev:1,done:true,star:false,later:0},ids,now),200);
+  const manual=choices.list(ids)[0];
+  assert.equal(policy.keepInInbox({...old,...manual,flagged:true},undefined,now),false);
+  assert.equal(choices.cleanupHistory(ids).length,0);
+  assert.equal(choices.undo({id:old.id,rev:1},ids,now),409);
+  assert.equal(choices.undo({id:old.id,rev:2},ids,now+100),200);
+  const restored=choices.list(ids)[0];
+  assert.equal(restored.autoArchive,true);
+  assert.equal(policy.keepInInbox({...old,...restored,flagged:true},undefined,now+101),true);
+  assert.deepEqual(choices.cleanupHistory(ids).map(v=>({...v})),[{id:old.id,rev:3,at:now}]);
+  assert.equal(choices.undo({id:old.id,rev:3},ids,now+110),200);
+  assert.equal(choices.list(ids)[0].autoArchive,undefined);
+  assert.equal(choices.list(ids)[0].done,0);
+  assert.equal(choices.list(ids)[0].star,0);
+});

@@ -59,7 +59,8 @@ function summarize(snapshot, choices, nowSec) {
     ids.add(item.id);
     const c = byId.get(item.id) || {};
     const row = {...item, rev: c.rev ?? 0, keep: !!(c.keep ?? c.rev),
-      star: !!c.star, later: c.later ?? 0, done: !!c.done};
+      star: !!c.star, later: c.later ?? 0, done: !!c.done, autoArchive: c.autoArchive === 1 || c.autoArchive === true};
+    row.done = inboxPolicy.archived(row);
     // These views overlap and include archived mail. Only fixed labels can
     // become output keys. In particular, never group travel by trip or place.
     const category = labels.includes(row.category) ? row.category : 'other';
@@ -111,7 +112,10 @@ function hasTable(db, name) {
 
 function readChoices(db) {
   if (hasTable(db, 'choice_retention')) {
-    return db.prepare('SELECT id,star,later,done,rev,keep FROM choices LEFT JOIN choice_retention USING(id,rev)').all();
+    const projection = hasTable(db, 'choice_cleanup') ?
+      'EXISTS(SELECT 1 FROM choice_cleanup a WHERE a.id=c.id AND a.rev=c.rev AND c.done=1)' : '0';
+    return db.prepare('SELECT c.id,star,later,done,c.rev,keep,' + projection + ' AS autoArchive ' +
+      'FROM choices c LEFT JOIN choice_retention USING(id,rev)').all();
   }
   // Older stores have neither retention history nor an explicit keep flag.
   const rev = db.prepare('PRAGMA table_info(choices)').all().some(c => c.name === 'rev');
@@ -157,6 +161,7 @@ function readBrief(root = path.join(homedir(), '.local/state/dayfold-mail')) {
     const overrides = new Map(marks.map(m => [m.id,m.state]));
     for (const item of items) {
       const value = overrides.get(item.id);
+      item.providerUnread = item.unread;
       if (value === 'read' || value === 'unread') item.unread = value === 'unread';
     }
   }

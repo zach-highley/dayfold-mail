@@ -20,6 +20,8 @@ From the repository root on macOS with Xcode selected, run the standalone execut
 
 The executable injects a synthetic HTTP transport. Keep it out of app targets. A passing run includes `TEST Inbox projection, cache reset, IMAP and protection checks passed` and ends with `TEST Google OAuth, profile binding, refresh, Inbox, reply headers and submission guards passed`. For an adapter-only run, compile just the Google Swift sources and test file without `-D TEST_PROMOTIONS`. That variant uses fixture types and skips snapshot projection.
 
+It also checks a cached Google session expiring early, a refused renewal, one unavailable message alongside a valid one, denied sending, and a complete retry. Missing metadata cannot qualify a message for automatic cleanup. The account must complete a check before sending.
+
 It checks PKCE and state, callback rejection and cancelled consent, exact scopes, profile and refresh mismatches, response limits, Inbox pagination and cache reuse, moved messages, raw bytes, Bcc preservation, threaded replies and no automatic resubmission after an uncertain result. It does **not** open a browser, contact Google, exercise Keychain or prove real delivery.
 
 The promotion checks require both dates to be over 30 days old, a narrowly recognized English sale and shopping invitation, mailing list headers and exactly the Inbox and Promotions labels. Only candidates trigger a [minimal thread lookup](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get). Missing evidence, another message in that thread, a changing mailbox, restored previews and IMAP mail stay ineligible. This evidence enables the existing opt-in Dayfold cleanup rules. It never changes a Gmail label or grants extra access.

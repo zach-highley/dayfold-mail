@@ -10,11 +10,15 @@ function compact(value) {
 // Check obligations and account events independently from display labels. A
 // statement can contain a bill. A newsletter can include an account warning.
 const obligations = [
+  /\b(?:couldn't|could not|unable to|failed to) (?:process|collect) your (?:latest |recent |automatic )?payment\b/,
+  /\b(?:payment|charge|autopay|card|transaction) (?:has been |was )?(?:rejected|unsuccessful)\b/,
   /\b(?:payment|charge|autopay|card|transaction|invoice|bill) (?:is |was |has )?(?:failed|declined|due|overdue|required|rejected|unsuccessful|reminder)\b/,
   /\b(?:(?:past|amount|balance|total) (?:is )?due|overdue|unpaid|action required.{0,30}payment|payment method (?:expired|needed))\b/,
   /\b(?:pay (?:your|this) bill|payment (?:of .{1,24} )?due (?:on|by)|upcoming (?:payment|charge|renewal)|(?:subscription|plan) (?:will renew|renews|renewal)|autopay scheduled)\b/
 ];
 const serviceEvents = [
+  /\b(?:account (?:is |was |has been )?temporarily (?:locked|suspended)|(?:temporarily )?(?:locked|suspended) your account)\b/,
+  /\b(?:unusual|suspicious|unauthorized|fraudulent) (?:transaction|charge|access)\b/,
   /\b(?:security (?:alert|notice|update|warning)|(?:suspicious|unusual) (?:activity|sign[ -]?in|login)|new (?:sign[ -]?in|login|device))\b/,
   /\b(?:sign[ -]?in (?:attempt|code)|password (?:changes?|changed|reset)|reset your password|verification code)\b/,
   /\b(?:one[ -]time (?:passcode|password|code)|verify your (?:email|account|identity)|account (?:(?:is|was|has been) )?(?:locked|suspended|activity|alert))\b/,
@@ -125,7 +129,9 @@ function signals(row) {
   const money = match(finance, moneySubject) || match(finance, moneyPreview);
   const release = /\btestflight\b/i.test(compact(row?.name)) ||
     /^testflight@(?:[a-z0-9-]+\.)*apple\.com$/.test(sender) ||
-    /\b(?:view in testflight|invited you to (?:beta )?test|testflight invitation)\b/.test(subject + ' ' + preview);
+    /\b(?:view in testflight|invited you to (?:beta )?test|testflight invitation)\b/.test(subject + ' ' + preview) ||
+    (/\b(?:available to test|ready for testing|new beta build)\b/.test(subject) &&
+      /\b(?:open testflight to (?:test|install|update)|install (?:in|with|via) testflight)\b/.test(preview));
   const repo = /@(?:notifications\.)?(?:github|gitlab)\.com$/.test(sender);
   const issue = repo && /\bissue #\d+\b/.test(subject);
   const notice = ((release || issue) && 'developer') || match(updates, subject) || match(updates, preview) ||
@@ -136,8 +142,9 @@ function signals(row) {
   const support = human && supportRequests.some(rule => rule.test(text));
   const needsReply = human && !noResponse.test(text) &&
     (support || (!ignore.some(rule => rule.test(text)) && requests.some(rule => rule.test(text))));
-  const critical = /\b(?:fraud|breach|sign[ -]?in attempt|action required|important notice|due (?:today|tomorrow)|deadline|suspended|failed|declined|overdue|past due|unauthorized|urgent|cancel(?:ed|led)|(?:gate|schedule|flight|departure|platform) (?:has )?(?:change[d]?|update|delay)|delay(?:ed)?|rescheduled|rebooked|boarding pass|check[ -]?in (?:open|now|for))\b/.test(text);
-  const protectedEvent = critical || datedPayment.test(text) || changedFlight.test(text) ||
+  const critical = /\b(?:fraud|breach|sign[ -]?in attempt|action required|important notice|due (?:today|tomorrow)|deadline|suspended|failed|declined|overdue|past due|unauthorized|urgent|cancel(?:ed|led)|(?:gate|schedule|flight|departure|platform) (?:has )?(?:change[d]?|update|delay)|delay(?:ed)?|diverted|rescheduled|rebooked|boarding pass|check[ -]?in (?:open|now|for))\b/.test(text);
+  const shortDeadline = /\b(?:reply|respond|confirm|approve|sign|submit|return|send|provide|review)\b[^.!?\n]{0,90}\b(?:by|before) (?:(?:noon|midnight|end of day|eod|\d{1,2}(?::\d{2})? ?[ap]m) )?(?:today|tonight|tomorrow)\b/;
+  const protectedEvent = critical || shortDeadline.test(text) || datedPayment.test(text) || changedFlight.test(text) ||
     obligations.some(rule => rule.test(moneySubject) || rule.test(moneyPreview)) ||
     serviceEvents.some(rule => rule.test(text));
   return {subject, preview, sender, money, notice, release, support, needsReply, critical:protectedEvent};

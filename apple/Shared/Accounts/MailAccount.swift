@@ -27,6 +27,17 @@ enum MailProvider: String, Codable, Sendable {
 
 enum AccountProblem: LocalizedError {
     case invalid, unavailable, locked, busy, duplicate, changed, limited, read, send, applePassword, useGoogle, useApple
+    case googleRetry, googleReconnect, googleUnavailable
+
+    static func signIn(_ error: Error, provider: MailProvider) -> Self {
+        if let problem = error as? AccountProblem { return problem }
+        guard provider == .google else { return .read }
+        switch error {
+        case GoogleMailError.reconnect: return .googleReconnect
+        case GoogleMailError.notConfigured: return .googleUnavailable
+        default: return .googleRetry
+        }
+    }
     var errorDescription: String? {
         switch self {
         case .invalid: return "Check the full email address and the account details."
@@ -35,7 +46,10 @@ enum AccountProblem: LocalizedError {
         case .busy: return "Wait for the current mail action to finish and try again."
         case .duplicate: return "This mailbox is already here. Choose it in Mail accounts to reconnect."
         case .changed: return "This address is linked to a different account or server. Reconnect the original account."
-        case .limited: return "This device supports up to 12 mail accounts."
+        case .limited: return "This device supports up to \(MailAccount.maximum) mail accounts."
+        case .googleRetry: return "Couldn’t reach Gmail. Check your connection and try Continue with Google again."
+        case .googleReconnect: return "Google couldn’t verify this sign-in. Choose the same Google account and review the requested permissions."
+        case .googleUnavailable: return "Google sign-in isn’t configured for this build."
         case .read: return "Couldn’t open Inbox. Check your connection, address and app password."
         case .send: return "Inbox works. Check the outgoing server and password, or connect with sending off."
         case .applePassword: return "Use the app-specific password from your Apple Account, including the dashes."
@@ -60,6 +74,11 @@ struct MailAccount: Codable, Identifiable, Equatable, Sendable {
     var id: String { Self.identifier([provider.rawValue, address.lowercased(), imap, username]) }
     var addressKey: String { Self.identifier([address.lowercased()]) }
     var limit: Int { provider == .google ? 50 : 200 }
+    static let maximum = 12
+    static func canAdd(_ count: Int) -> Bool { (0..<maximum).contains(count) }
+    static func iCloudAddress(_ email: String) -> Bool {
+        MIMEText.validAddress(email) && appleDomains.contains(String(email.lowercased().split(separator:"@").last ?? ""))
+    }
     static let appleDomains = ["icloud.com","me.com","mac.com"]
     static let googleDomains = ["gmail.com","googlemail.com"]
 
@@ -76,7 +95,7 @@ struct MailAccount: Codable, Identifiable, Equatable, Sendable {
               let domain = address.split(separator:"@").last.map(String.init) else { throw AccountProblem.invalid }
         if googleDomains.contains(domain) { throw AccountProblem.useGoogle }
         if provider == .iCloud {
-            guard appleDomains.contains(domain) else { throw AccountProblem.invalid }
+            guard iCloudAddress(address) else { throw AccountProblem.invalid }
             let local = String(address.prefix(while: { $0 != "@" }))
             return MailAccount(provider:.iCloud, address:address, imap:"imap.mail.me.com",
                                smtp:"smtp.mail.me.com", username:login == address ? address : local, port:587, sending:sending)
@@ -135,9 +154,9 @@ enum DeviceProvider: Sendable {
     case google(GoogleMailbox)
     case standard(StandardMailbox)
 
-    func latest(limit:Int) async throws -> [MailPreview] {
+    func latest(limit:Int) async throws -> InboxRead {
         switch self {
-        case let .standard(client): return try await client.latest(limit:limit)
+        case let .standard(client): return InboxRead(rows:try await client.latest(limit:limit),incomplete:false)
         case let .google(client): return try await client.latest(limit:limit)
         }
     }

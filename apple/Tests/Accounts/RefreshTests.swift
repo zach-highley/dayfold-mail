@@ -7,7 +7,34 @@ import Vision
         let account = try MailAccount.standard(.imap,email:"owner@example.org",login:"",
             incoming:"imap.example.org",outgoing:"smtp.example.org",port:465,sending:true)
         let id = account.id
+        for domain in ["icloud.com","me.com","mac.com"] {
+            let address = "TEST@"+domain
+            precondition(MailAccount.iCloudAddress(address))
+            precondition(AccountChoice.forAddress(address) == .iCloud)
+        }
+        precondition(!MailAccount.iCloudAddress("test@gmail.com"))
+        precondition(AccountChoice.forAddress("test@gmail.com") == .google)
+        precondition(AccountChoice.forAddress("test@googlemail.com") == .google)
+        for address in ["gmail.com","@gmail.com","test@@gmail.com","x@extra.icloud.com","test@example.org"] {
+            precondition(AccountChoice.forAddress(address) == .email)
+            precondition(!MailAccount.iCloudAddress(address))
+        }
+        precondition(MailAccount.canAdd(11) && !MailAccount.canAdd(12) && !MailAccount.canAdd(13))
+        for error in [GoogleMailError.reconnect,.unavailable,.notConfigured] {
+            let message = AccountProblem.signIn(error,provider:.google).localizedDescription
+            precondition(message.contains("Google") && !message.contains("password"))
+        }
+        precondition(AccountProblem.signIn(GoogleMailError.reconnect,provider:.google) == .googleReconnect)
+        precondition(AccountProblem.signIn(GoogleMailError.unavailable,provider:.google) == .googleRetry)
+        precondition(AccountProblem.signIn(StandardFailure.authentication,provider:.iCloud) == .read)
         var health = RefreshHealth()
+        health.record(.checked(InboxRead(rows:[],incomplete:true)),id:id,time:now)
+        health = try JSONDecoder().decode(RefreshHealth.self,from:JSONEncoder().encode(health))
+        precondition(health.partial == [id] && health.retryable == [id] && health.reconnect.isEmpty)
+        precondition(!health.allows(id,time:now,manual:false) && health.allows(id,time:now,manual:true))
+        health.record(.checked(InboxRead(rows:[],incomplete:false)),id:id,time:now)
+        precondition(health.failed.isEmpty && health.partial.isEmpty)
+        print("TEST account routing, limits, sign-in messages and partial recovery passed")
         precondition(health.allows(id,time:now,manual:false))
         for (index,delay) in [120,240,480,960,1920,3600,3600].enumerated() {
             let time = now + 4000*index

@@ -68,6 +68,20 @@ final class DirectPhone: XCTestCase {
             let other = app.buttons["dayfold.email"].firstMatch
             try require(other, 25)
             themed(app, "01-chooser")
+            stage = "iCloud address"
+            let cloud = app.buttons["dayfold.iCloud"].firstMatch
+            try require(cloud)
+            cloud.tap()
+            try require(app.staticTexts["account.icloudAddress"].firstMatch)
+            try enter(app.textFields["account.email"].firstMatch, "test@gmail.com")
+            try require(label("For Gmail,"))
+            guard !app.secureTextFields["account.secret"].firstMatch.exists,
+                  !app.buttons["account.confirm"].firstMatch.exists else { throw Problem.unexpected(stage) }
+            themed(app, "13-icloud")
+            let providers = app.buttons["account.providers"].firstMatch
+            try reveal(providers)
+            providers.tap()
+            try require(other)
             stage = "pairing"
             let pairing = URL(string:"dayfold://connect?server=https%3A%2F%2Fmail.example.test")!
             app.open(pairing)

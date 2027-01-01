@@ -36,7 +36,7 @@ Keep the terminal open. To stop the server, press Control+C. The included server
 
 **All Inboxes** shows the available Inbox messages across accounts. Its badge counts unread mail. **Daily Brief** shows arrivals in the last 24 hours, requests, reminders and messages worth a look. **Today** in the message list is a date heading in your time zone. **30+ Days** is a view of older Inbox mail. Dayfold can only display mail still available from its source.
 
-A filter can include a message you archived. Flagging it there keeps it in Archive. Use **Move to Inbox** when you want it back. Changes and refreshes preserve your position in an open message while its source and permissions stay the same.
+If you archived a message yourself, adding a flag leaves it in Archive. Choose **Move to Inbox** to return it. If automatic cleanup moved it, adding a flag brings it back. A new provider flag, priority alert or request also keeps an automatic move from hiding the message. Changes and refreshes preserve your position in an open message while its source and permissions stay the same.
 
 **Automatic flags** start on. Dayfold can flag a recent account risk, failed or overdue payment, travel disruption or request with a short deadline. It checks English subjects and previews from the past seven days. Relative deadlines use elapsed time. A flag can be wrong and never verifies a sender. The provider’s Important label alone cannot add one. Press **F** to clear a Dayfold flag. Your choice sticks. For provider flags, use your original mailbox.
 

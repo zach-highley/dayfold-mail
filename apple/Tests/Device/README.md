@@ -43,3 +43,12 @@ Playwright available, run `ENGINE=webkit node test-device-ui.cjs` and
 `ENGINE=chromium node test-device-ui.cjs` from the repository root.
 These use a synthetic native bridge, capture no personal mail and reject
 unexpected network requests.
+
+## Concurrent Get Mail
+
+From `apple/`, run `bash Tests/Device/check-refresh.sh` with the Mac build slot
+reserved. It compiles a temporary TEST executable. A synthetic transport holds
+one read open while two manual checks join it. The test verifies a single
+retry for the skipped mailbox, no access for a refused account, and no send
+access or cleanup eligibility for partial results. It loads the production
+policy from the checkout, with disposable SQLite state and no network or Keychain.

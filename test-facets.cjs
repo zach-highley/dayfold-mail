@@ -183,3 +183,38 @@ test('TEST ordinary statements and travel remain eligible for Filter only', () =
     assert.equal(inboxPolicy.keepInInbox(result, prefs, 1800000000), false, snippet);
   }
 });
+
+test('TEST critical events survive Filter only with automatic flags off and after a category edit', () => {
+  const id = 'b'.repeat(32), prefs = {revision:2, filterOnly:['travel','finance','updates','personal']};
+  for (const [subject,snippet] of [
+    ['Your flight to Lisbon', 'Your flight has been diverted.'],
+    ['Your monthly statement', "We couldn’t process your payment."],
+    ['Your monthly statement', 'We were unable to collect your latest payment.'],
+    ['Your account is temporarily locked', 'Your monthly statement is available.'],
+    ['Your statement is ready', 'We have temporarily suspended your account.'],
+    ['Your statement is ready', 'Your debit card has been rejected.'],
+    ['Your monthly statement', 'Please submit the form by tomorrow.'],
+  ]) {
+    for (const saved of [[],[{id,manual:'personal',rev:1}]]) {
+      const [row] = project([{...base,id,subject,snippet}],[],saved);
+      assert.equal(row.protected,true,subject+' '+snippet);
+      assert.equal(inboxPolicy.keepInInbox(row,prefs,1800000000),true,subject);
+      assert.equal(inboxPolicy.cleanup({...row,old:true,routine:true},prefs,1800000000),false,subject);
+    }
+  }
+});
+
+test('TEST TestFlight actions outrank a partnership hint without capturing real sponsorship requests', () => {
+  for (const snippet of ['Open TestFlight to install the new build.', 'Install with TestFlight.']) {
+    const [row] = project([{...base,reason:'P',subject:'TEST is now available to test',snippet}],[],[]);
+    assert.deepEqual([row.category,row.subfilter],['updates','developer']);
+  }
+  const [pitch] = project([{...base,subject:'Paid partnership opportunity',snippet:'We build apps with TestFlight.'}],[],[]);
+  assert.equal(pitch.category,'sponsor');
+  const [other] = project([{...base,subject:'Paid partnership opportunity',
+    snippet:'Our new app is available to install with TestFlight.'}],[],[]);
+  assert.equal(other.category,'sponsor');
+  const [terms] = project([{...base,subject:'Changes to your account',snippet:'Open TestFlight to update.'}],[],[]);
+  assert.equal(terms.subfilter,'service');
+  assert.equal(terms.protected,true);
+});

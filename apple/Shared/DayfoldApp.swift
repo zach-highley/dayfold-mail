@@ -234,6 +234,9 @@ private struct Inbox: View {
             }
         }
         .focusedSceneObject(session)
+        .onReceive(NotificationCenter.default.publisher(for:DeviceAccounts.retryFinished)) { _ in
+            Task { await session.showLatestMail() }
+        }
         .onChange(of: session.showServer) { _, show in
             if show {
                 session.showServer = false

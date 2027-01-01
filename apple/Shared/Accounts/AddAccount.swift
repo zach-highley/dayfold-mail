@@ -3,6 +3,15 @@ import SwiftUI
 enum AccountChoice: String, Hashable, CaseIterable {
     case google, iCloud, fastmail, email, server
 
+    static func forAddress(_ email: String) -> Self {
+        guard MIMEText.validAddress(email) else { return .email }
+        let domain = String(email.lowercased().split(separator:"@").last ?? "")
+        if MailAccount.googleDomains.contains(domain) { return .google }
+        if MailAccount.appleDomains.contains(domain) { return .iCloud }
+        if ["fastmail.com","fastmail.fm"].contains(domain) { return .fastmail }
+        return .email
+    }
+
     @MainActor static var offered: [Self] {
         let configured = GoogleAuthorization.available
         return [.google, .iCloud, .fastmail, .email].filter { $0 != .google || configured }

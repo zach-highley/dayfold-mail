@@ -91,10 +91,14 @@ function updateStatus(){
  if(!data)return;
  const age=Math.max(0,Math.floor((now()-data.at)/60));
  const partial=localMail&&data.failedAccounts?.length;
+ const incomplete=localMail&&data.partialAccounts?.length;
+ const reconnect=localMail&&data.reconnectAccounts?.length;
  const stale=failed||refreshFailed||partial||(localMail&&data.offline)||age>=6||now()-data.indexTime>3600;
  $('warning').hidden=!stale;
- $('warning').textContent=localMail?(data.offline?'Inbox is offline. Your saved drafts are available.':
-  partial===data.accounts.length?'Mail couldn’t refresh. Check Mail accounts.':partial?'Some accounts couldn’t refresh. Check Mail accounts.':
+ $('warning').textContent=localMail?(reconnect?(reconnect===1?'One account needs':'Some accounts need')+' a new sign-in. Open Settings → Mail accounts.':
+  data.offline?'Inbox is offline. Your saved drafts are available.':
+  incomplete?'Some messages couldn’t load. Retry to check for the rest.':
+  partial===data.accounts.length?'Mail couldn’t refresh. Retry or check Settings → Mail accounts.':partial?'Some accounts couldn’t refresh. Retry or check Settings → Mail accounts.':
   'Showing mail from '+full(data.at)+'. Try again to check for new mail.'):'Saved view · Snapshot '+full(data.at)+' · Source '+full(data.indexTime);
  $('sync').innerHTML=icon('refresh')+(deviceRefreshing?'Checking mail…':stale?'Saved view · Retry':age<1?'Synced just now':'Synced '+(age<60?age+'m':Math.floor(age/60)+'h')+' ago');
  $('sync').title=localMail?'Get Mail':'Last snapshot '+full(data.at)+'. Refresh from Dayfold';
@@ -239,6 +243,7 @@ async function change(r,patch,msg,undo=true){
  if(!latest||latest.rev!==r.rev)return notice('Message changed. Check the latest version.');
  r=latest;
  if(loading){notice('Syncing. Try again in a moment.');return}
+ const automaticArchive=r.autoArchive;
  const before={star:r.star,done:r.done,later:r.later,keep:r.keep};
  const update={...before,...patch};
  busy=true;
@@ -247,7 +252,7 @@ async function change(r,patch,msg,undo=true){
   const res=localMail?await dayfoldDevice.request('choice',payload):await fetch('/api/choice',{
     method:'POST',headers:{'Content-Type':'application/json','X-Inbox':'1'},body:JSON.stringify(payload)});
   if(!res.ok)throw Error(res.status);
-  const i=rows.indexOf(r);Object.assign(r,update,{rev:r.rev+1});
+  const i=rows.indexOf(r);Object.assign(r,update,{rev:r.rev+1,autoArchive:false});
   if(!r.star)delete r.autoFlag;
   const advance=selected===r.id&&!before.done&&update.done;
   if(advance){
@@ -261,7 +266,18 @@ async function change(r,patch,msg,undo=true){
   render();
   if(advance&&!mobile())document.querySelector('.row.selected')?.scrollIntoView({block:'nearest'});
   const rev=r.rev;
-  notice(msg,undo?()=>{const target=all.find(x=>x.id===r.id);if(target?.rev===rev)change(target,before,'Undone',false);else notice(localMail?'Message changed':'Changed on another device')}:null)
+  notice(msg,undo?async()=>{
+   const target=all.find(x=>x.id===r.id);
+   if(target?.rev!==rev)return notice(localMail?'Message changed':'Changed on another device');
+   if(!automaticArchive)return change(target,before,'Undone',false);
+   // The visible state may differ from the saved automatic move. Return to
+   // the actual prior revision so a future provider flag can still override it.
+   if(busy||loading)return notice('Syncing. Try again in a moment.');
+   busy=true;
+   try{await api('undo',{id:r.id,rev});notice('Undone')}
+   catch(e){notice(e.message==='409'?'Changed elsewhere. Refreshing…':'Couldn’t undo. Check sync.')}
+   finally{busy=false;lastVersion='';load(true)}
+  }:null)
  }catch(e){notice(e.message==='409'?'Changed elsewhere. Refreshing…':'Couldn’t save. Check sync.');lastVersion=''}
  finally{busy=false;if(!lastVersion)load(true)}
 }
@@ -282,6 +298,7 @@ function snooze(r=current()){
 function pin(){
  const r=current();if(!r)return;
  if(r.flagged)return notice('Flagged in your mailbox. Remove the flag there.');
+ if(!r.star&&r.autoArchive)return change(r,{star:true,done:false,keep:true},'Flagged · Kept in Inbox');
  change(r,r.star?{star:false,keep:true}:{star:true},
    r.star?'Flag removed':r.done?'Flagged · Still in Archive':'Flagged in Dayfold');
 }
@@ -381,7 +398,13 @@ async function load(force=false){
    snapshot.senders=allowed(snapshot.senders);
    snapshot.richSenders=allowed(snapshot.richSenders).filter(id=>snapshot.senders.includes(id));
    snapshot.draftAccounts=allowed(snapshot.draftAccounts??snapshot.richSenders);
+   if(Array.isArray(snapshot.failedAccounts)){
+    failedAccounts=allowed(snapshot.failedAccounts);
+    refreshFailed=false;
+   }
    snapshot.failedAccounts=allowed(snapshot.failedAccounts??failedAccounts);
+   for(const key of ['partialAccounts','reconnectAccounts'])
+    snapshot[key]=allowed(snapshot[key]).filter(id=>snapshot.failedAccounts.includes(id));
   }
   const choices=new Map(snapshot.choices.map(c=>[c.id,c]));
   const old=selected,scroll=$('reader').scrollTop;
@@ -389,7 +412,8 @@ async function load(force=false){
   const marks=new Map((snapshot.marks||[]).map(m=>[m.id,m]));
   all=data.items.map(r=>{
     const c=choices.get(r.id)||{};
-    return {...reading.merge(r,marks.get(r.id)),keep:c.keep??!!c.rev,done:!!c.done,star:!!c.star,later:c.later||0,rev:c.rev||0,
+    const choice={keep:c.keep??!!c.rev,done:!!c.done,star:!!c.star,later:c.later||0,rev:c.rev||0,autoArchive:c.autoArchive===true};
+    return {...reading.merge({...r,...choice},marks.get(r.id)),
       autoFlag:c.star?c.autoFlag:'',
       search:[r.name,r.sender,r.subject,r.snippet,data.accounts.find(a=>a.id===r.account).address].join(' ').toLowerCase()}
   });

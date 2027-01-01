@@ -27,7 +27,9 @@ function deviceWelcome(setup){
 function deviceAccounts(panel){
  const accounts=data?.accounts||[];
  panel.innerHTML=heading('On this device')+group(accounts.map(a=>{
-  const warning=refreshFailed||data.failedAccounts?.includes(a.id)?' · Couldn’t refresh':'';
+  const warning=data.reconnectAccounts?.includes(a.id)?' · Sign in again':
+    data.partialAccounts?.includes(a.id)?' · Some mail couldn’t load':
+    data.failedAccounts?.includes(a.id)||refreshFailed&&!data.failedAccounts?.length?' · Couldn’t refresh':'';
   return '<div class="pref-row"><span class="identity"><b>'+esc(a.address)+'</b><small>'+
     esc(a.provider)+warning+'</small></span></div>';
  }).join('')+'<button class="pref-row" data-manage>Manage accounts'+icon('left')+'</button>')+

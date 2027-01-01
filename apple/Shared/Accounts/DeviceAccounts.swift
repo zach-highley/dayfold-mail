@@ -10,6 +10,8 @@ final class DeviceAccounts: ObservableObject {
     @Published private(set) var accounts: [MailAccount] = []
     @Published private(set) var failed = Set<String>()
     @Published private(set) var reconnect = Set<String>()
+    @Published private(set) var partial = Set<String>()
+    @Published private(set) var checked = [String:Int]()
     @Published private(set) var restored = false
     @Published private(set) var error: String?
     @Published private(set) var membership = UUID()
@@ -38,11 +40,17 @@ final class DeviceAccounts: ObservableObject {
         return store
     }
 
+    private func updateHealth(_ state: DeviceMailbox.State) {
+        failed = state.failed
+        reconnect = state.reconnect
+        partial = state.partial
+        checked = state.checked
+    }
+
     private func sync(_ state: DeviceMailbox.State, accountChange: Bool) {
         generation = state.generation
         accounts = state.accounts
-        failed = state.failed
-        reconnect = state.reconnect
+        updateHealth(state)
         error = nil
         restored = true
         UserDefaults.standard.set(!accounts.isEmpty,forKey:Self.active)
@@ -104,15 +112,19 @@ final class DeviceAccounts: ObservableObject {
         do { state = try await store.refresh(force:force,resumed:resumed) }
         catch {
             let current = await store.state
-            if root == membership { failed = current.failed; reconnect = current.reconnect }
+            if root == membership { updateHealth(current) }
             throw error
         }
         guard membership == root else { throw CancellationError() }
-        failed = state.failed
-        reconnect = state.reconnect
-        guard state.ready, failed.count < accounts.count else { throw AccountProblem.read }
+        updateHealth(state)
+        guard state.ready, failed.count < accounts.count || !partial.isEmpty else { throw AccountProblem.read }
         error = nil
         return Array(failed)
+    }
+
+    static let retryFinished = Notification.Name("org.dayfold.mail.retryFinished")
+    func notifyRetry() {
+        NotificationCenter.default.post(name:Self.retryFinished,object:nil)
     }
 
     func releaseMessage() {

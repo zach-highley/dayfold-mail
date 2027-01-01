@@ -3,7 +3,7 @@ import Foundation
 /// Provider bodies, URLs and transport diagnostics never become UI errors.
 enum GoogleMailError: Error, Equatable {
     case notConfigured, reconnect, unavailable, invalidMessage, submissionUnknown
-    case missing
+    case missing, expiredAccess, forbidden
 }
 
 struct GoogleHTTP: Sendable {
@@ -101,6 +101,11 @@ struct GoogleHTTP: Sendable {
         }
         try Task.checkCancellation()
         guard let reply else { throw GoogleMailError.unavailable }
+        // Only a read with a previously accepted access token can be renewed.
+        if !grant && request.httpMethod == "GET" {
+            if reply.status == 401 { throw GoogleMailError.expiredAccess }
+            if reply.status == 403 { throw GoogleMailError.forbidden }
+        }
         if reply.status == 401 || (grant && reply.status == 400) { throw GoogleMailError.reconnect }
         if reply.status == 404 && !grant { throw GoogleMailError.missing }
         guard reply.status == 200, reply.body.count <= limit,

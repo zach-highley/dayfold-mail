@@ -132,7 +132,11 @@ final class MailSession: NSObject, ObservableObject, WKNavigationDelegate, WKDow
         // A failed check can also change sender availability or expire a
         // preview. Let the reader pick up those changes immediately.
         _ = try? await DeviceAccounts.shared.refresh(force:false,resumed:resumed)
-        guard !Task.isCancelled, origin.allowsDocument(webView.url), !webView.isLoading else { return }
+        await showLatestMail()
+    }
+
+    func showLatestMail() async {
+        guard device != nil, !Task.isCancelled, origin.allowsDocument(webView.url), !webView.isLoading else { return }
         _ = try? await webView.evaluateJavaScript("globalThis.dayfoldDevice?.changed()")
     }
 
