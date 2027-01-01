@@ -7,6 +7,7 @@ async function api(action,value={},background=false){
  }
  const body=JSON.stringify(value);
  const options={method:'POST',headers:{'X-Inbox':'1','Content-Type':'application/json'},body};
+ if(action==='message'&&!value.part&&!value.picture)options.signal=AbortSignal.timeout(80000);
  if(['save','draftFile','review'].includes(action)){
    options.signal=AbortSignal.timeout(30000);
    if(background&&new Blob([body]).size<=60000)options.keepalive=true;

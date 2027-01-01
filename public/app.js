@@ -171,13 +171,13 @@ function drawList(){
  mailbox.paint(html);
 }
 function current(){return rows.find(r=>r.id===selected)}
-function read(){
+function read(immediate=false){
  if(!data)return;
  const r=current(),i=rows.indexOf(r);
  $('prev').disabled=i<1;$('next').disabled=i<0||i===rows.length-1;
  for(const k of ['archive','star','more'])$(k).disabled=!r;
  if(!r)for(const k of ['reply','replyAll','forward'])$(k).disabled=true;
- if(!r){message=null;$('star').setAttribute('aria-pressed',false);$('reader').innerHTML='<div class="empty">'+icon('inbox')+'No message selected</div>';return}
+ if(!r){bodyReads.leave();$('star').setAttribute('aria-pressed',false);$('reader').innerHTML='<div class="empty">'+icon('inbox')+'No message selected</div>';return}
  const archive=$('archive');
  archive.title=r.done?'Move to Inbox (E)':'Archive in Dayfold (Delete)';
  archive.setAttribute('aria-label',refine.action(r));
@@ -188,7 +188,8 @@ function read(){
  $('star').setAttribute('aria-label',$('star').title);
  const n=data.accounts.findIndex(a=>a.id===r.account),category=categoryFor(r);
  const state=refine.status(r);
- if(retainReader(r)){
+ if(mobile()&&!document.body.classList.contains('reading'))bodyReads.leave();
+ if(retainReader(r,immediate)){
   const button=$('category');
   if(button.dataset.cat!==category){
    button.dataset.cat=category;
@@ -200,7 +201,6 @@ function read(){
   $('readerStatus').hidden=!state;
   return;
  }
- message=null;
  $('reader').innerHTML='<div class="body"><div class="person">'+avatar(r)+
   '<div class="person-info"><div class="line"><b class="clip">'+esc(name(r))+'</b><span class="time">'+esc(full(r.time))+'</span></div>'+
   '<div class="meta clip">'+esc(r.sender)+'</div><button id="details" aria-label="Show message details"><span class="clip">To '+esc(data.accounts[n].address)+'</span>'+icon('left')+'</button></div></div>'+
@@ -211,7 +211,7 @@ function read(){
   '<div id="messageState" class="hint" role="status"></div><div class="preview" dir="auto"></div>'+
   '<div id="files"></div><div id="why"></div></div>';
  $('category').onclick=()=>categorize(r);
- wireMessage(r);
+ wireMessage(r,immediate);
  $('reader').scrollTop=0;
 }
 function notice(text,undo){
@@ -230,7 +230,7 @@ function select(id,reveal){
  if(b)b.tabIndex=0;
  if(reveal)b?.scrollIntoView({block:'nearest'});
  if(reveal&&!mobile())b?.focus({preventScroll:true});
- document.body.classList.add('reading');read();
+ document.body.classList.add('reading');read(true);
 }
 function step(n){const r=rows[rows.indexOf(current())+n];if(r)select(r.id,true)}
 function reset(k){
@@ -305,7 +305,7 @@ function pin(){
 function done(r=current()){if(r)change(r,{done:!r.done,later:0,keep:r.done||r.keep},r.done?'Moved to Inbox':'Archived in Dayfold')}
 function clearInbox(setup=false){
  mailbox.reset();touch=null;
- reading.intent('');message=null;data=null;all=[];rows=[];selected='';lastVersion='';failed=true;
+ reading.intent('');bodyReads.clear();message=null;data=null;all=[];rows=[];selected='';lastVersion='';failed=true;
  document.dispatchEvent(new Event('dayfold-inbox'));
  document.body.classList.remove('reading');
  const main=document.querySelector('main');
@@ -444,7 +444,7 @@ $('menu').onclick=()=>{reading.intent('');document.body.classList.add('drawer');
 $('closeMenu').onclick=$('shade').onclick=()=>{document.body.classList.remove('drawer');$('menu').focus()};
 $('search').oninput=()=>render(true);
 $('sync').onclick=()=>{if(localMail)getMail();else load(true);if(globalThis.dayfoldAI)refreshAssistance()};
-$('back').onclick=()=>{reading.intent('');document.body.classList.remove('reading');document.querySelector('.row.selected')?.focus({preventScroll:true})};
+$('back').onclick=()=>{reading.intent('');bodyReads.leave();document.body.classList.remove('reading');document.querySelector('.row.selected')?.focus({preventScroll:true})};
 $('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);
 $('star').onclick=pin;
 $('archive').onclick=()=>done();
@@ -531,7 +531,7 @@ $('rows').addEventListener('touchend',e=>{
 matchMedia('(max-width:740px)').addEventListener('change',()=>{if(data)read()});
 window.addEventListener('blur',()=>reading.intent(''));
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden)reading.intent('');
- else{load(true);if(globalThis.dayfoldAI)refreshAssistance()}
+ if(document.hidden){reading.intent('');bodyReads.clear()}
+ else{if(!message&&data)read();load(true);if(globalThis.dayfoldAI)refreshAssistance()}
 });
 setInterval(()=>load(),15000);

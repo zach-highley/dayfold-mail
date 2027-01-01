@@ -111,18 +111,21 @@ function showHeaders(r,from,body){
 // permission or recipient change invalidates the view and its reply handlers.
 function readerIdentity(r){
  return JSON.stringify([r.id,r.account,r.header,r.sender,r.name,r.subject,r.time,r.snippet,
-   data.accounts.map(a=>[a.id,a.address]),data.richSenders?.includes(r.account),
-   data.capabilities?.read,data.capabilities?.drafts]);
+   data.accounts.map(a=>[a.id,a.address,a.provider]),data.richSenders?.includes(r.account),
+   data.capabilities?.read,data.capabilities?.drafts,data.capabilities?.pictures,
+   data.reconnectAccounts?.includes(r.account),data.isolated]);
 }
-function retainReader(r){
+function retainReader(r,immediate){
  if(!message||message.key!==readerIdentity(r)||message.mount!==$('why')||!message.mount?.isConnected)return false;
+ if(immediate)message.start?.();
  if(message.ready)reading.opened(r);
  return true;
 }
-function wireMessage(r){
+function wireMessage(r,immediate){
  const from=data.accounts.find(a=>a.id===r.account).address;
  const why=$('why');
  const device=!!globalThis.dayfoldDevice;
+ const reconnect=data.reconnectAccounts?.includes(r.account);
  const missingTarget='Reply needs one valid reply address from the full message.';
  // A list preview can end in the middle of a URL. Keep it inert and distinct
  // from the original message text used for links, forwarding and read status.
@@ -149,12 +152,18 @@ function wireMessage(r){
     if(body?.attachments?.length){
      document.querySelector('.preview').textContent='';
      status.textContent='No message text. See attachments below.';
+    }else if(reconnect){
+     status.textContent='Preview only · Sign in again to read the full message.';
+     const accounts=document.createElement('button');
+     accounts.textContent='Mail accounts';
+     accounts.onclick=()=>openConnectionsSettings();
+     status.append(accounts);
     }else if(data.capabilities?.read){
      const retry=document.createElement('button');
      retry.id='retryMessage';retry.textContent='Try again';
      retry.onclick=()=>{
       if($('why')!==why||current()?.id!==r.id)return;
-      message=null;reading.intent(r.id);read();
+      bodyReads.leave();reading.intent(r.id);read(true);
      };
      status.append(retry);
     }
@@ -196,24 +205,9 @@ function wireMessage(r){
   $('suggest').disabled=true;
   $('reply').title=$('replyAll').title=$('suggest').title=missingTarget;
  }
- if(!data.capabilities?.read){message=null;return show()}
- if(mobile()&&!document.body.classList.contains('reading'))return;
- const key=readerIdentity(r);
- if(message?.key!==key){
-   const job={id:r.id,key};
-   job.promise=new Promise(resolve=>setTimeout(resolve,170)).then(()=>{
-    if(message!==job)return;
-    return api('message',{id:r.id});
-   });
-   message=job;
- }
- status.textContent='Loading message…';
- const job=message;
- job.mount=why;
- job.promise.then(show).catch(()=>{
-   if(message!==job)return;
-   show();
- });
+ if(!data.capabilities?.read||reconnect){bodyReads.leave();return show()}
+ if(document.hidden||mobile()&&!document.body.classList.contains('reading'))return bodyReads.leave();
+ bodyReads.open(r,why,immediate,show);
 }
 function openItem(id){
  reset('inbox');const r=all.find(r=>r.id===id);

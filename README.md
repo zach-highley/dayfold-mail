@@ -78,6 +78,8 @@ Try `kind:receipts`, `trip:london`, `is:reply`, `is:archived`, `category:warm`, 
 
 ## Reading and replying
 
+Select a message to open it immediately. On a slow connection, you can read the preview while the full message arrives. Dayfold switches to the formatted message automatically. Returning to a recent message can skip the download. The reader keeps up to eight previous messages in memory for up to two minutes and clears that history when the page is hidden.
+
 Dayfold shows a message the way its sender designed it, with the original fonts, colors, buttons, layout and pictures. **Plain text** is available alongside it. Scripts, forms, frames and web fonts never run. The design stays in its own box and cannot change the inbox. Unsupported documents use a simpler view or text only. Inspect the address before visiting a link.
 
 With a Dayfold server, outside pictures load when you open the message. The server fetches them, so the sender sees the server’s network address and not your device’s. The sender may still learn that you opened the message. Dayfold skips tiny tracking pixels marked as such. Without a server, **Load Pictures** requests up to eight pictures at a time from your device. Embedded pictures come from the message itself.
@@ -122,6 +124,7 @@ ENGINE=webkit node test-settings.cjs
 ENGINE=webkit node test-accounts-ui.cjs
 ENGINE=webkit node test-reader-ui.cjs
 ENGINE=webkit node test-reading-ui.cjs
+ENGINE=webkit node test-message-ui.cjs
 ENGINE=webkit node test-filter-ui.cjs
 ENGINE=webkit node test-flag-ui.cjs
 ENGINE=webkit node test-recipients-ui.cjs

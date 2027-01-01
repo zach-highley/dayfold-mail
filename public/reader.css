@@ -39,6 +39,17 @@
 .picture-consent span{flex:1 1 194px}
 .picture-consent button{font-size:.87rem;color:var(--blue);font-weight:600;margin:0 -6px;padding:5px 6px}
 .mail-view-switch{color:var(--blue);font-size:.83rem;min-height:28px;padding:4px 7px;margin-left:auto}
+/* A slow first open gets a small indicator on the existing header divider.
+   Leave the preview in place until the selected message itself is ready. */
+#messageState.retrieving{position:relative;height:0;margin:0}
+.retrieving>span{display:flex;align-items:center;gap:6px;position:absolute;inset-inline-end:0;
+ top:-20px;transform:translateY(-50%);padding-inline:9px 0;background:var(--bg);font-size:.8rem}
+.retrieving>span::before{content:"";width:10px;height:10px;border-radius:50%;border:1.5px solid var(--edge);
+ border-top-color:var(--blue);border-right-color:var(--blue)}
+@media (prefers-reduced-motion:no-preference){
+ .retrieving>span::before{animation:retrieve .9s linear infinite}
+}
+@keyframes retrieve{to{transform:rotate(1turn)}}
 @media(max-width:740px){
  .picture-consent button,.mail-view-switch{min-height:44px}
  .mail-story .mail-action{min-height:45px;padding-inline:18px;text-wrap:balance}

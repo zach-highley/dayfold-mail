@@ -277,10 +277,13 @@ test('TEST real client handles unavailable on-device drafts and briefs without a
     compose: () => notices.push('unexpected composition'), load() {}, refreshAssistance() {}
   });
   f.ctx.document.querySelector = get;
+  f.ctx.document.addEventListener = () => {};
+  f.ctx.window = {addEventListener() {}};
   f.ctx.document.body = {classList:{contains:()=>false}};
   f.handlers.suggest = () => { throw Error('TEST unavailable'); };
   f.handlers.brief = () => ({text: '  '});
   script('inbox-policy.js').runInContext(f.ctx);
+  script('reading.js').runInContext(f.ctx);
   client.runInContext(f.ctx);
   f.ctx.wireMessage(f.ctx.all[0]);
   await get('suggest').onclick({currentTarget: get('suggest')});
