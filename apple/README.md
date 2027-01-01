@@ -51,6 +51,12 @@ The client loads the existing Dayfold interface through a nonpersistent web view
 
 Configure email addresses in **Mail accounts**. Google sign-in opens in the system browser on your device. Return to Dayfold and check the account status. See [Connecting accounts](../SETUP.md) and the [server trust requirements](../SECURITY.md).
 
+## Privacy manifest
+
+Both targets include `Shared/PrivacyInfo.xcprivacy`. The published app can connect to a hosted TEST mailbox for App Review. Its shared records include the TEST account and address, messages, attachments and interactions. The hosting service also measures visits. The [privacy policy](https://zach-highley.github.io/dayfold-mail/privacy.html) describes storage and retention. Choosing a direct provider does not put personal mail in the TEST workspace.
+
+Run `python3 -IB Tests/test_privacy.py` from this directory to check the declaration. For a fork, review your actual hosting and data practices and update the manifest, tests, website and App Store Connect answers together.
+
 ## Attach files to a draft
 
 Choose a sender that supports attachments, then select **Attach files**. On Mac, choose files in the system Open panel and select **Attach**. On iPhone and iPad, use the system file or photo chooser. You can add up to five files totaling 8 MiB. Review the attachment list before sending.
