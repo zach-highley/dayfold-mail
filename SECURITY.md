@@ -12,6 +12,10 @@ The signed app supplies the local interface. A separate JavaScriptCore context r
 
 Withdrawing a device connection removes its credential but keeps a binding to the account identity. Reconnecting that mailbox can recover local choices and drafts. A failed or expired check prevents sending. Check your provider before retrying an unconfirmed submission. Dayfold never automatically retries one.
 
+## Reading history
+
+Both modes can reuse up to eight previous messages in the current reader. This history stays in memory for at most two minutes from the start of each request, with a combined limit of 2,097,152 UTF-16 code units of serialized message data. A hidden page, new snapshot timestamp or changed account invalidates the history. The active view and the native reader’s single raw message are separate. The app discards that raw message on backgrounding. Each visit rebuilds the formatted view and checks picture permissions again. The history excludes downloaded pictures, attachment files and failed reads.
+
 ## Network boundary
 
 The included server listens on `127.0.0.1:8811`. Local processes may reach it. The browser origin checks are additional safeguards. They do not authenticate local processes. Keep this port off shared hosts and public networks. Never forward it or put it behind an open reverse proxy.

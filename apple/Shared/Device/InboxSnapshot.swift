@@ -8,7 +8,7 @@ struct MailSummary: Codable, Sendable {
 struct InboxSnapshot: Sendable {
     let data: Data
     let references: [String: Reference]
-    struct Reference: Sendable {
+    struct Reference: Sendable, Equatable {
         let account, key, header, subject: String
     }
 

@@ -52,3 +52,10 @@ one read open while two manual checks join it. The test verifies a single
 retry for the skipped mailbox, no access for a refused account, and no send
 access or cleanup eligibility for partial results. It loads the production
 policy from the checkout, with disposable SQLite state and no network or Keychain.
+
+The same test delays an original message while you select another one,
+background the app, cancel the read, replace the snapshot entry or lose
+the account connection. A late completion cannot replace a newer selection
+or restore a cleared original. Reopening the current original reuses the
+one native download. A failed MIME decode allows the next attempt to
+download a fresh copy.

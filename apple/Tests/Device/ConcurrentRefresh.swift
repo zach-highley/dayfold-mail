@@ -8,11 +8,15 @@ private actor TestInbox {
     private var lists = [String:Int]()
     private var waiting: CheckedContinuation<Void,Never>?
     private var broken = true
+    private var bodies = 0
+    private var malformed = false
 
     func suspended() -> Bool { waiting != nil }
     func release() { waiting?.resume(); waiting = nil }
     func repair() { broken = false }
     func checks() -> [String:Int] { lists }
+    func downloads() -> Int { bodies }
+    func breakNextBody() { malformed = true }
 
     func reply(_ request: URLRequest, name:String) async throws -> GoogleHTTP.Reply {
         let url = request.url!
@@ -37,6 +41,15 @@ private actor TestInbox {
             return try ok(["messages":[["id":"aa"],["id":"bb"]]])
         case "aa", "bb":
             let id = url.lastPathComponent
+            let query = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems
+            if query?.contains(URLQueryItem(name:"format",value:"raw")) == true {
+                bodies += 1
+                if id == "aa" { await withCheckedContinuation { waiting = $0 } }
+                let headers = "From: sender@example.test\r\nSubject: TEST \(id)\r\nContent-Type: text/plain\r\n"
+                let text = headers + (malformed ? "Content-Transfer-Encoding: base64\r\n\r\n!!!!" : "\r\nTEST body \(id)")
+                malformed = false
+                return try ok(["id":id,"labelIds":["INBOX"],"raw":Data(text.utf8).googleBase64])
+            }
             if broken && name == "retry" && id == "bb" { return try ok(["id":id,"labelIds":["INBOX"]]) }
             let headers = [["name":"Subject","value":"TEST \(id)"],
                            ["name":"From","value":"sender@example.test"],
@@ -90,6 +103,56 @@ private extension DeviceMailbox {
         precondition(Set(inbox["partialAccounts"] as! [String]) == state.partial)
         precondition(Set(inbox["reconnectAccounts"] as! [String]) == state.reconnect)
     }
+
+    func verifyReader(_ provider:TestInbox) async throws {
+        let account = accounts[1].id
+        let (id,ref) = references.first { $0.value.account == account && $0.value.key == "aa" }!
+        let next = references.first { $0.value.account == account && $0.value.key == "bb" }!.key
+        for transition in ["next","background","cancel","replace","retry","reconnect"] {
+            clearOpenMessage()
+            let first = Task { try await self.read(id,part:"") }
+            try await provider.waitUntilPaused()
+            switch transition {
+            case "next":
+                let body = try await read(next,part:"")
+                let result = try JSONSerialization.jsonObject(with:body) as! [String:Any]
+                precondition(result["text"] as? String == "TEST body bb")
+            case "background": clearOpenMessage()
+            case "cancel": first.cancel()
+            case "replace":
+                references[id] = .init(account:account,key:ref.key,header:ref.header,subject:"TEST changed")
+            case "retry":
+                await provider.breakNextBody()
+                let invalid = try? await read(next,part:"")
+                precondition(invalid == nil && opened == nil)
+                let valid = try await read(next,part:"")
+                precondition(!valid.isEmpty && opened?.id == next)
+            default: health.record(.reconnect,id:account,time:now)
+            }
+            await provider.release()
+            let response = try? await first.value
+            if transition == "next" || transition == "retry" {
+                precondition(response != nil && opened?.id == next)
+                let count = await provider.downloads()
+                _ = try await read(next,part:"")
+                let total = await provider.downloads()
+                precondition(total == count)
+            } else {
+                precondition(response == nil && opened == nil)
+            }
+            references[id] = ref
+        }
+    }
+}
+
+private extension TestInbox {
+    func waitUntilPaused() async throws {
+        for _ in 0..<300 {
+            if suspended() { return }
+            try await Task.sleep(for:.milliseconds(10))
+        }
+        preconditionFailure("TEST timeout waiting for a suspended request")
+    }
 }
 
 @main private enum ConcurrentRefreshTests {
@@ -97,6 +160,7 @@ private extension DeviceMailbox {
         try await check(resuming:false)
         try await check(resuming:true)
         print("TEST coalesced Get Mail, resumed read, refused account, partial previews, sender gating and recovery passed")
+        print("TEST newer selection, background, cancellation, replacement, decode retry and reconnect passed")
     }
 
     static func check(resuming:Bool) async throws {
@@ -106,12 +170,7 @@ private extension DeviceMailbox {
         let store = DeviceMailbox(installation:UUID(),parent:tmp), provider = TestInbox(interrupt:resuming)
         try await store.prepare(provider,root:root)
         let scheduled = Task { try await store.refresh(force:false) }
-        for _ in 0..<300 {
-            if await provider.suspended() { break }
-            try await Task.sleep(for:.milliseconds(10))
-        }
-        let suspended = await provider.suspended()
-        precondition(suspended)
+        try await provider.waitUntilPaused()
         let first = Task { try await store.refresh(force:true) }
         let second = Task { try await store.refresh(force:true) }
         let resume = resuming ? Task { try await store.refresh(force:false,resumed:true) } : nil
@@ -129,6 +188,7 @@ private extension DeviceMailbox {
         try await store.verify(repaired,incomplete:false)
         let complete = await provider.checks()
         precondition(complete == ["slow":slowReads,"retry":2])
+        if !resuming { try await store.verifyReader(provider) }
     }
 }
 #endif

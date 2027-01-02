@@ -27,7 +27,9 @@ actor DeviceMailbox {
     private var references: [String:InboxSnapshot.Reference] = [:]
     private var generation = 1
     private var lastRefresh: Date?
-    private var opened: (id:String, data:Data)?
+    private var opened: (id:String, ref:InboxSnapshot.Reference, data:Data)?
+    private var readerSession = UUID()
+    private var latestRead: UUID?
     private var now: Int { Int(Date().timeIntervalSince1970) }
 
     init(installation:UUID, parent:URL) {
@@ -94,7 +96,9 @@ actor DeviceMailbox {
         guard stamp == generation else { throw CancellationError() }
         references = snapshot.references
         ready = true
-        if let opened, references[opened.id] == nil { self.opened = nil }
+        if let opened, references[opened.id] != opened.ref || health.reconnect.contains(opened.ref.account) {
+            self.opened = nil
+        }
     }
 
     /// Only previews are cached. A disconnected account is excluded even if
@@ -234,7 +238,7 @@ actor DeviceMailbox {
         refreshJob?.task.cancel()
         refreshJob = nil
         lastRefresh = nil
-        opened = nil
+        clearOpenMessage()
         do {
             try Task.checkCancellation()
             try vault.write(login,account:account,replacing:replacing)
@@ -282,20 +286,30 @@ actor DeviceMailbox {
         return try JSONSerialization.data(withJSONObject:envelope)
     }
 
-    func clearOpenMessage() { opened = nil }
+    func clearOpenMessage() {
+        readerSession = UUID()
+        latestRead = nil
+        opened = nil
+    }
 
     private func read(_ id:String, part:String) async throws -> Data {
         guard !changing, let ref = references[id], !health.reconnect.contains(ref.account),
               let client = clients[ref.account] else { throw AccountProblem.read }
-        let stamp = generation
-        let raw: Data
-        if let opened, opened.id == id { raw = opened.data }
-        else {
-            raw = try await client.read(ref.key)
-            guard !changing, generation == stamp, references[id]?.key == ref.key else { throw AccountProblem.read }
-            opened = (id,raw)
+        let stamp = generation, session = readerSession, ticket = UUID()
+        latestRead = ticket
+        if let opened, opened.id == id, opened.ref == ref {
+            return try MessageReader.read(opened.data,part:part)
         }
-        return try MessageReader.read(raw,part:part)
+        let raw = try await client.read(ref.key)
+        // A download can outlive a background transition, snapshot or
+        // sign-in change. A late result must never repopulate a closed reader.
+        guard !changing, !Task.isCancelled, generation == stamp, readerSession == session,
+              references[id] == ref, !health.reconnect.contains(ref.account) else { throw AccountProblem.read }
+        // A failed decode must leave Try again free to request a fresh copy.
+        let result = try MessageReader.read(raw,part:part)
+        try Task.checkCancellation()
+        if latestRead == ticket { opened = (id,ref,raw) }
+        return result
     }
 
     private func submit(_ id:String, data:Data) async throws -> Bool {
